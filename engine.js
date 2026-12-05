@@ -673,12 +673,28 @@ const GameEngine = {
     setParent("tu_ma_su", "tu_ma_y");
     setParent("tu_ma_chieu", "tu_ma_y");
     setParent("luc_khang", "luc_ton");
+    setParent("luu_chuong", "luu_yen");
+    setParent("vien_dam", "vien_thieu");
+    setParent("luu_ky", "luu_bieu");
 
-    // Bổ nhiệm Thái thú ban đầu cho các thành chư hầu
+    // Bổ nhiệm Quân chủ & Thái thú ban đầu cho các thành chư hầu (đảm bảo Đổng Trác làm chủ Lạc Dương, Lữ Bố trấn Hổ Lao Quan)
     for (const f of Object.values(state.factions)) {
+      if (f.rulerId && state.characters[f.rulerId]) {
+        state.characters[f.rulerId].courtTitle = f.id === "dong_trac" ? "Thái Sư Tướng Quốc" : "Chúa Công";
+      }
       if (f.rulerId && state.cities[f.capital] && state.cities[f.capital].owner === f.id) {
         state.cities[f.capital].governorId = f.rulerId;
       }
+    }
+    if (state.cities.ho_lao_quan && state.characters.hoa_hung) {
+      state.cities.ho_lao_quan.governorId = "hoa_hung";
+      state.characters.hoa_hung.cityId = "ho_lao_quan";
+      state.characters.hoa_hung.courtTitle = "Kiêu Kỵ Hiệu Úy";
+    }
+    if (state.cities.lac_duong && state.characters.lu_bo) {
+      state.cities.lac_duong.viceGovernorId = "lu_bo";
+      state.characters.lu_bo.cityId = "lac_duong";
+      state.characters.lu_bo.courtTitle = "Phấn Vũ Tướng Quân";
     }
 
     // 4. Khởi tạo Nhân vật chính theo Xuất thân tay trắng

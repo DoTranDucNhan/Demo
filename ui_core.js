@@ -398,7 +398,14 @@ const GameUI = {
 
     const fac = GameEngine.state.factions[city.owner];
     const prov = GameEngine.getProvinceMeta(city.province);
-    const gov = GameEngine.getChar(city.governorId);
+    const rawGov = GameEngine.getChar(city.governorId);
+    const gov =
+      rawGov &&
+      rawGov.alive &&
+      (rawGov.faction === city.owner ||
+        (GameEngine.state.stage === "vassal" && GameEngine.state.governedCityId === city.id && rawGov.id === GameEngine.state.playerId))
+        ? rawGov
+        : null;
     const wallLv = city.buildings.wall || 1;
     const tierBadge =
       city.tier === 1

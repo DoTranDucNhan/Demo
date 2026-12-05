@@ -195,7 +195,7 @@ const FACTIONS_DATA = [
     color: "#16a34a",
     textColor: "#f0fdf4",
     rulerId: "luu_bi",
-    capital: "tieu_bai",
+    capital: "binh_nguyen",
     desc: "Hoàng thúc nhân nghĩa cùng Quan Vũ, Trương Phi lập nghiệp từ thảo dã."
   },
   {
@@ -297,6 +297,16 @@ const FACTIONS_DATA = [
     rulerId: "si_nhiep",
     capital: "long_bien",
     desc: "Nam Giao Học Tổ cai trị Giao Châu thịnh trị suốt nhiều thập kỷ."
+  },
+  {
+    id: "luu_do",
+    name: "Lưu Do",
+    banner: "DO",
+    color: "#0d9488",
+    textColor: "#f0fdfa",
+    rulerId: "luu_do",
+    capital: "kien_nghiep",
+    desc: "Dương Châu Thứ Sử tông thất nhà Hán trấn giữ vùng Giang Đông hạ lưu Trường Giang."
   },
   {
     id: "han_trieu",
@@ -794,7 +804,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1585,
     y: 715,
-    owner: "dao_khiem",
+    owner: "han_trieu",
     isPass: false,
     isNaval: false,
     links: ["nhiem_thanh", "thai_son", "tieu_bai", "lang_gia"]
@@ -1210,7 +1220,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1555,
     y: 765,
-    owner: "luu_bi",
+    owner: "dao_khiem",
     isPass: false,
     isNaval: false,
     links: ["luong_quoc", "lo_quan", "banh_thanh"]
@@ -2024,7 +2034,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1145,
     y: 1335,
-    owner: "luu_bieu",
+    owner: "ton_kien",
     isPass: false,
     isNaval: false,
     links: ["vu_lang", "truong_sa", "que_duong", "thuong_ngo"]
@@ -2036,7 +2046,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1285,
     y: 1355,
-    owner: "luu_bieu",
+    owner: "ton_kien",
     isPass: false,
     isNaval: false,
     links: ["truong_sa", "linh_lang", "du_chuong", "phien_ngung"]
@@ -2050,7 +2060,7 @@ const CITIES_DATA = [
     tier: 2,
     x: 1745,
     y: 1005,
-    owner: "han_trieu",
+    owner: "luu_do",
     isPass: false,
     isNaval: true,
     links: ["quang_lang", "nhu_tu_khau", "dan_duong", "khuc_a"]
@@ -2146,7 +2156,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1715,
     y: 1085,
-    owner: "han_trieu",
+    owner: "luu_do",
     isPass: false,
     isNaval: true,
     links: ["kien_nghiep", "nhu_tu_khau", "khuc_a", "ba_duong", "tan_do"]
@@ -2158,7 +2168,7 @@ const CITIES_DATA = [
     tier: 4,
     x: 1825,
     y: 1025,
-    owner: "han_trieu",
+    owner: "luu_do",
     isPass: false,
     isNaval: true,
     links: ["quang_lang", "kien_nghiep", "dan_duong", "ngo_quan"]
@@ -2170,7 +2180,7 @@ const CITIES_DATA = [
     tier: 3,
     x: 1905,
     y: 1065,
-    owner: "han_trieu",
+    owner: "luu_do",
     isPass: false,
     isNaval: true,
     links: ["khuc_a", "coi_ke", "tan_do"]

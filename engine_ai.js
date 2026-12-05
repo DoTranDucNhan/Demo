@@ -208,6 +208,9 @@ Object.assign(GameEngine, {
         { id: "gia_cat_luong", factionName: "Thục Hán", banner: "HÁN", title: "Thừa Tướng Nhiếp Chính" },
         { id: "khuong_duy", factionName: "Thục Hán", banner: "HÁN", title: "Đại Tướng Quân" }
       ],
+      luu_yen: [{ id: "luu_chuong", factionName: "Lưu Chương", banner: "CHƯƠNG", title: "Ích Châu Mục" }],
+      vien_thieu: [{ id: "vien_dam", factionName: "Viên Đàm", banner: "VIÊN", title: "Ký Châu Mục" }],
+      luu_bieu: [{ id: "luu_ky", factionName: "Lưu Kỳ", banner: "LƯU", title: "Kinh Châu Thứ Sử" }],
       ma_dang: [
         { id: "ma_sieu", factionName: "Mã Siêu", banner: "MÃ", title: "Tây Lương Hầu" },
         { id: "ma_dai", factionName: "Tây Lương Mã Thị", banner: "MÃ", title: "Chinh Tây Tướng Quân" }
@@ -227,7 +230,6 @@ Object.assign(GameEngine, {
       if (!cand || !cand.alive || cand.isPrisonerOf) continue;
       if (cand.faction === "player_faction" || cand.faction === "player_retinue") continue;
       if (cand.faction && cand.faction !== faction.id && cand.faction !== null) continue;
-      // Cho xuất thế sớm kế vị nếu quân chủ qua đời sớm hơn lịch sử!
       cand.appeared = true;
       cand.faction = faction.id;
       chosen = cand;
@@ -260,17 +262,52 @@ Object.assign(GameEngine, {
       const cap = this.getCity(faction.capital);
       if (cap && cap.owner === faction.id) {
         chosen.cityId = cap.id;
+        cap.governorId = chosen.id;
       } else {
         const myFirst = Object.values(this.state.cities).find((c) => c.owner === faction.id);
         if (myFirst) {
           faction.capital = myFirst.id;
           chosen.cityId = myFirst.id;
+          myFirst.governorId = chosen.id;
         }
       }
       this.addChronicle(
         "world",
         `👑 KẾ VỊ CHƯ HẦU: Sau khi quân chủ cũ qua đời, ${chosen.name} (${chosen.courtesy}) chính thức kế thừa thế lực ${oldName}, đổi hiệu cờ "${faction.name}" (${chosen.courtTitle})!`
       );
+    }
+  },
+
+  /* ---------------- RÀ SOÁT TÍNH TOÀN VẸN THẾ LỰC & THÁI THÚ (CHỐNG NGƯỜI CHẾT / SAI PHE) ---------------- */
+  sanitizeWorldIntegrity() {
+    if (!this.state) return;
+    // 1. Làm sạch governorId / viceGovernorId nếu đã mất, chưa xuất thế, hoặc khác phe chủ thành
+    for (const c of Object.values(this.state.cities)) {
+      if (c.governorId) {
+        const g = this.getChar(c.governorId);
+        const validOwn = g && g.alive && g.appeared && (g.faction === c.owner || (this.state.stage === "vassal" && this.state.governedCityId === c.id && g.id === this.state.playerId));
+        if (!validOwn) c.governorId = null;
+      }
+      if (c.viceGovernorId) {
+        const v = this.getChar(c.viceGovernorId);
+        if (!v || !v.alive || !v.appeared || v.faction !== c.owner || c.viceGovernorId === c.governorId) {
+          c.viceGovernorId = null;
+        }
+      }
+    }
+    // 2. Đảm bảo mọi phe AI sống đều có quân chủ còn sống và trấn thủ thủ đô
+    for (const f of Object.values(this.state.factions)) {
+      if (!f.alive || f.id === "player_faction" || f.id === "han_trieu") continue;
+      const r = this.getChar(f.rulerId);
+      if (!r || !r.alive || r.faction !== f.id) {
+        this.handleFactionSuccession(f, f.rulerId);
+      }
+      const cap = this.getCity(f.capital);
+      const rulerNow = this.getChar(f.rulerId);
+      if (cap && cap.owner === f.id && rulerNow && rulerNow.alive && !cap.governorId) {
+        cap.governorId = rulerNow.id;
+        rulerNow.cityId = cap.id;
+      }
     }
   },
 
@@ -601,6 +638,7 @@ Object.assign(GameEngine, {
       throw new Error("Dữ liệu file Save không hợp lệ.");
     }
     this.state = parsed;
+    this.sanitizeWorldIntegrity();
     return this.state;
   }
 });
