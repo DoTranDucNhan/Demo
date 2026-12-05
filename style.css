@@ -2596,3 +2596,30 @@ input[type="text"]:focus,
   border-color: #5eead4;
   color: #f0fdfa;
 }
+
+/* Lưới thẻ thống kê mini dùng trong Nội Chính & các Subpages */
+.stat-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.mini-stat {
+  background: rgba(18, 17, 16, 0.65);
+  border: 1px solid rgba(200, 164, 93, 0.22);
+  border-radius: 4px;
+  padding: 6px 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.mini-stat span {
+  color: var(--text-muted);
+}
+.mini-stat strong {
+  color: var(--text-ivory);
+  font-variant-numeric: tabular-nums;
+}
