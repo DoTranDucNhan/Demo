@@ -4,11 +4,11 @@
    ========================================================================== */
 
 const MAP_CONFIG = {
-  width: 2400,
-  height: 1750,
-  minZoom: 0.42,
-  maxZoom: 2.6,
-  defaultZoom: 0.78
+  width: 3400,
+  height: 2500,
+  minZoom: 0.30,
+  maxZoom: 2.8,
+  defaultZoom: 0.62
 };
 
 /* 13 Châu Lịch Sử Thời Đông Hán - Tam Quốc */

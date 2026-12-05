@@ -4,8 +4,8 @@
 const GEO_PROJECTION_CONFIG = {
   center: [108.5, 30.5],
   parallels: [22, 40],
-  scale: 3150,
-  translate: [1150, 880]
+  scale: 4550,
+  translate: [1640, 1265]
 };
 
 function createThreeKingdomsProjection() {
@@ -380,6 +380,7 @@ function initRealGeoCoordinates() {
 
   // 1. Chiếu toàn bộ 144 thành trì / quan ải từ [lng, lat] thật sang tọa độ bản đồ (x, y)
   if (typeof CITIES_DATA !== "undefined") {
+    const anchors = new Map();
     for (const c of CITIES_DATA) {
       const ll = CITY_COORDS_LATLNG[c.id];
       if (!ll) continue;
@@ -387,40 +388,106 @@ function initRealGeoCoordinates() {
       c.lat = ll[1];
       const pt = THREE_KINGDOMS_PROJECTION(ll);
       if (pt) {
-        c.x = Math.round(pt[0]);
-        c.y = Math.round(pt[1]);
+        c.x = pt[0];
+        c.y = pt[1];
+        anchors.set(c.id, [pt[0], pt[1]]);
       }
     }
 
-    // Tinh chỉnh vi sai nhẹ cho các cặp quan ải nằm quá sát nhau (< 18px) để icon không đè nhau
-    for (let pass = 0; pass < 3; pass++) {
+    const canCheckLand =
+      typeof d3 !== "undefined" &&
+      typeof d3.geoContains === "function" &&
+      typeof THREE_KINGDOMS_PROJECTION.invert === "function" &&
+      typeof EAST_ASIA_LAND_GEOJSON !== "undefined";
+
+    const isOnLand = (x, y) => {
+      if (!canCheckLand) return true;
+      const ll = THREE_KINGDOMS_PROJECTION.invert([x, y]);
+      if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return false;
+      return d3.geoContains(EAST_ASIA_LAND_GEOJSON, ll);
+    };
+
+    // 2. Bộ giải tách chồng lấn thông minh (Force-Directed Relaxation có neo tọa độ thật & giữ trên đất liền)
+    const maxDriftFor = (tier) => (tier === 1 ? 16 : tier === 2 ? 44 : tier === 3 ? 68 : 82);
+    const springFor = (tier) => (tier === 1 ? 0.45 : tier === 2 ? 0.16 : 0.08);
+
+    for (let iter = 0; iter < 50; iter++) {
+      let movedAny = false;
       for (let i = 0; i < CITIES_DATA.length; i++) {
         for (let j = i + 1; j < CITIES_DATA.length; j++) {
           const a = CITIES_DATA[i];
           const b = CITIES_DATA[j];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.hypot(dx, dy);
-          const minSep = a.tier <= 2 || b.tier <= 2 ? 24 : 18;
-          if (dist > 0.1 && dist < minSep) {
-            const push = (minSep - dist) * 0.5;
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          let dist = Math.hypot(dx, dy);
+          // Khoảng cách tối thiểu giữa 2 thành để kiến trúc 3D và nhãn tên không đè lên nhau
+          const minSep =
+            a.tier === 1 || b.tier === 1
+              ? 86
+              : a.tier === 2 || b.tier === 2
+                ? 76
+                : a.tier === 3 || b.tier === 3
+                  ? 64
+                  : 56;
+          if (dist < minSep) {
+            if (dist < 0.01) {
+              dx = ((i * 37 + j * 13) % 7) - 3 || 1;
+              dy = ((i * 19 + j * 29) % 7) - 3 || 1;
+              dist = Math.hypot(dx, dy);
+            }
+            const overlap = (minSep - dist) * 0.52;
             const ux = dx / dist;
             const uy = dy / dist;
-            if (a.tier > 1) {
-              a.x = Math.round(a.x - ux * push);
-              a.y = Math.round(a.y - uy * push);
+            // Thành cấp cao hơn (Kinh đô / Châu phủ) ít bị đẩy hơn thành cấp nhỏ
+            const wA = a.tier === 1 ? 0.12 : a.tier === 2 ? 0.35 : 0.5;
+            const wB = b.tier === 1 ? 0.12 : b.tier === 2 ? 0.35 : 0.5;
+            const wSum = wA + wB || 1;
+
+            const nAx = a.x - ux * overlap * (wA / wSum) * 2;
+            const nAy = a.y - uy * overlap * (wA / wSum) * 2;
+            const nBx = b.x + ux * overlap * (wB / wSum) * 2;
+            const nBy = b.y + uy * overlap * (wB / wSum) * 2;
+
+            if (!canCheckLand || isOnLand(nAx, nAy)) {
+              a.x = nAx;
+              a.y = nAy;
             }
-            if (b.tier > 1) {
-              b.x = Math.round(b.x + ux * push);
-              b.y = Math.round(b.y + uy * push);
+            if (!canCheckLand || isOnLand(nBx, nBy)) {
+              b.x = nBx;
+              b.y = nBy;
             }
+            movedAny = true;
           }
         }
       }
+
+      // Lực lò xo kéo nhẹ về tọa độ địa lý thật & giới hạn độ lệch tối đa
+      for (const c of CITIES_DATA) {
+        const anc = anchors.get(c.id);
+        if (!anc) continue;
+        const sp = springFor(c.tier);
+        c.x += (anc[0] - c.x) * sp;
+        c.y += (anc[1] - c.y) * sp;
+
+        const ddx = c.x - anc[0];
+        const ddy = c.y - anc[1];
+        const drift = Math.hypot(ddx, ddy);
+        const maxD = maxDriftFor(c.tier);
+        if (drift > maxD) {
+          c.x = anc[0] + (ddx / drift) * maxD;
+          c.y = anc[1] + (ddy / drift) * maxD;
+        }
+      }
+      if (!movedAny) break;
+    }
+
+    for (const c of CITIES_DATA) {
+      c.x = Math.round(c.x);
+      c.y = Math.round(c.y);
     }
   }
 
-  // 2. Tự động cập nhật tâm nhãn 13 Châu theo trung tâm địa lý thật của các thành thuộc châu đó
+  // 3. Tự động cập nhật tâm nhãn 13 Châu theo trung tâm địa lý thật của các thành thuộc châu đó
   if (typeof PROVINCES_DATA !== "undefined" && typeof CITIES_DATA !== "undefined") {
     for (const p of PROVINCES_DATA) {
       const pCities = CITIES_DATA.filter((c) => c.province === p.id);

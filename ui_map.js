@@ -7,7 +7,7 @@ const MapRenderer = {
   miniCtx: null,
   camX: 1185,
   camY: 740,
-  zoom: 0.78,
+  zoom: 0.62,
   viewMode: "faction", // faction | province | resource
   selectedCityId: "lac_duong",
   hoveredCityId: null,
@@ -710,26 +710,42 @@ const MapRenderer = {
       ctx.restore();
     }
 
-    // 8. Vẽ 144 Thành Trì & Quan Ải Kiến Trúc Tường Đá Mái Ngói 3D Isometric (sắp xếp theo trục Y để có chiều sâu)
+    // 8A. Vẽ kiến trúc 144 Thành Trì & Quan Ải 3D Isometric (sắp xếp theo trục Y để có chiều sâu)
     const sortedCities = [...cities].sort((a, b) => a.y - b.y);
     for (const c of sortedCities) {
       this.drawCityNode(ctx, c);
     }
 
+    // 8B. Vẽ nhãn tên thành & quân số theo thứ tự ưu tiên + chống đè nhãn (Label Collision Avoidance)
+    const labelPriority = (c) => {
+      if (c.id === this.selectedCityId || c.id === this.hoveredCityId) return 0;
+      if (GameEngine.state.playerLoc === c.id) return 1;
+      if (c.tier === 1) return 2;
+      if (c.owner === "player_faction") return 3;
+      if (c.tier === 2) return 4;
+      if (c.tier === 3) return 5;
+      return 6;
+    };
+    const labelOrder = [...cities].sort((a, b) => labelPriority(a) - labelPriority(b));
+    const placedLabelRects = [];
+    for (const c of labelOrder) {
+      this.drawCityLabel(ctx, c, placedLabelRects);
+    }
+
     // 9. Mây thủy mặc trôi chậm ở rìa đại lục tạo chiều sâu điện ảnh
     ctx.save();
-    const drift = (this.animTick * 12) % 2400;
+    const drift = (this.animTick * 14) % 3400;
     const clouds = [
-      [350, 260, 140],
-      [1980, 310, 160],
-      [420, 1420, 150],
-      [2050, 1280, 175],
-      [1250, 180, 130]
+      [420, 320, 170],
+      [2780, 390, 190],
+      [520, 1960, 180],
+      [2850, 1820, 210],
+      [1720, 240, 160]
     ];
     for (const [cx, cy, cr] of clouds) {
-      const x = ((cx + drift) % 2500) - 80;
+      const x = ((cx + drift) % 3500) - 100;
       const cg = ctx.createRadialGradient(x, cy, 10, x, cy, cr);
-      cg.addColorStop(0, "rgba(245, 236, 218, 0.14)");
+      cg.addColorStop(0, "rgba(245, 236, 218, 0.13)");
       cg.addColorStop(1, "rgba(245, 236, 218, 0)");
       ctx.fillStyle = cg;
       ctx.beginPath();
@@ -930,58 +946,90 @@ const MapRenderer = {
       ctx.restore();
     }
 
-    // 4. Nhãn tên Thành Trì & Thẻ Quân Số Đồn Trú (Zoom LOD: ẩn tên thành nhỏ khi zoom xa)
+    ctx.restore();
+  },
+
+  drawCityLabel(ctx, c, placedRects) {
+    const st = GameEngine.state;
+    const isSelected = c.id === this.selectedCityId;
+    const isHovered = c.id === this.hoveredCityId;
+    const isPlayerHere = st.playerLoc === c.id;
+    const isPlayerOwned = c.owner === "player_faction";
+
+    // Zoom LOD: ẩn tên thành nhỏ khi zoom xa
     const showLabel =
       c.tier <= 2 ||
       isSelected ||
       isHovered ||
       isPlayerHere ||
       isPlayerOwned ||
-      (c.tier === 3 && this.zoom >= 0.72) ||
-      (c.isPass && this.zoom >= 0.76) ||
-      (c.tier >= 4 && this.zoom >= 0.92);
-    if (showLabel) {
-      const canSee = isPlayerOwned || c.scoutedUntil >= GameEngine.getTurnIndex() || st.stage === "wanderer";
-      const troops = GameEngine.getTotalUnits(c.units);
-      const showTroopPill =
-        c.tier <= 2 || isSelected || isHovered || isPlayerOwned || this.zoom >= 1.08 || this.viewMode === "resource";
+      (c.tier === 3 && this.zoom >= 0.58) ||
+      (c.isPass && this.zoom >= 0.68) ||
+      (c.tier >= 4 && this.zoom >= 0.82);
+    if (!showLabel) return;
 
-      const yBase = (c.tier === 1 ? 22 : c.tier === 2 ? 19 : 15) + 2;
-      const fontSize = c.tier === 1 ? 12.5 : c.tier === 2 ? 11.2 : 10;
-      ctx.font = `800 ${fontSize}px var(--font-serif), Georgia, serif`;
-      ctx.textAlign = "center";
+    const canSee = isPlayerOwned || c.scoutedUntil >= GameEngine.getTurnIndex() || st.stage === "wanderer";
+    const troops = GameEngine.getTotalUnits(c.units);
+    const showTroopPill =
+      c.tier <= 2 || isSelected || isHovered || isPlayerOwned || this.zoom >= 1.05 || this.viewMode === "resource";
 
-      const nameUpper = c.tier <= 2 ? c.name.toUpperCase() : c.name;
-      const tw = ctx.measureText(nameUpper).width;
+    const yBase = (c.tier === 1 ? 22 : c.tier === 2 ? 19 : 15) + 2;
+    const fontSize = c.tier === 1 ? 12.5 : c.tier === 2 ? 11.2 : 10;
+    ctx.font = `800 ${fontSize}px var(--font-serif), Georgia, serif`;
+    const nameUpper = c.tier <= 2 ? c.name.toUpperCase() : c.name;
+    const tw = ctx.measureText(nameUpper).width;
+    const boxW = tw + 12;
+    const boxH = showTroopPill ? fontSize + 20 : fontSize + 6;
 
-      // Nền nhãn tên thành đen mờ viền vàng mảnh
-      ctx.fillStyle = "rgba(22, 18, 14, 0.86)";
-      ctx.strokeStyle = isSelected ? "#fde047" : "rgba(200, 164, 93, 0.45)";
-      ctx.lineWidth = 1;
+    // Kiểm tra va chạm hình chữ nhật (Bounding Box Collision Avoidance)
+    const pad = 3;
+    const rect = {
+      x1: c.x - boxW / 2 - pad,
+      y1: c.y + yBase - fontSize - pad,
+      x2: c.x + boxW / 2 + pad,
+      y2: c.y + yBase - fontSize + boxH + pad
+    };
+
+    if (!isSelected && !isHovered && placedRects) {
+      for (const r of placedRects) {
+        if (rect.x1 < r.x2 && rect.x2 > r.x1 && rect.y1 < r.y2 && rect.y2 > r.y1) {
+          return; // Đã có nhãn ưu tiên cao hơn chiếm chỗ -> tránh đè nhãn!
+        }
+      }
+    }
+    if (placedRects) placedRects.push(rect);
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.textAlign = "center";
+
+    // Nền nhãn tên thành đen mờ viền vàng mảnh
+    ctx.fillStyle = "rgba(22, 18, 14, 0.88)";
+    ctx.strokeStyle = isSelected ? "#fde047" : "rgba(200, 164, 93, 0.48)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-tw / 2 - 6, yBase - fontSize, tw + 12, fontSize + 5, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = c.tier === 1 || isSelected ? "#fde047" : "#f5efe4";
+    ctx.fillText(nameUpper, 0, yBase + 1);
+
+    // Thẻ quân số bên dưới tên thành (VD: 👥 22,000)
+    if (showTroopPill) {
+      const tStr = canSee ? `👥 ${troops.toLocaleString("en-US")}` : `👥 ~${(Math.round(troops / 500) * 500).toLocaleString("en-US")}`;
+      ctx.font = "700 9.5px sans-serif";
+      const bw = ctx.measureText(tStr).width + 10;
+      const by = yBase + 6;
+      ctx.fillStyle = "rgba(32, 26, 20, 0.92)";
+      ctx.strokeStyle = "rgba(200, 164, 93, 0.36)";
       ctx.beginPath();
-      ctx.roundRect(-tw / 2 - 6, yBase - fontSize, tw + 12, fontSize + 5, 3);
+      ctx.roundRect(-bw / 2, by, bw, 13, 3);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = c.tier === 1 || isSelected ? "#fde047" : "#f5efe4";
-      ctx.fillText(nameUpper, 0, yBase + 1);
-
-      // Thẻ quân số bên dưới tên thành (VD: 👥 22,000)
-      if (showTroopPill) {
-        const tStr = canSee ? `👥 ${troops.toLocaleString("en-US")}` : `👥 ~${(Math.round(troops / 500) * 500).toLocaleString("en-US")}`;
-        ctx.font = "700 9.5px sans-serif";
-        const bw = ctx.measureText(tStr).width + 10;
-        const by = yBase + 6;
-        ctx.fillStyle = "rgba(32, 26, 20, 0.9)";
-        ctx.strokeStyle = "rgba(200, 164, 93, 0.35)";
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, by, bw, 13, 3);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = isPlayerOwned ? "#86efac" : "#e7cba0";
-        ctx.fillText(tStr, 0, by + 9.8);
-      }
+      ctx.fillStyle = isPlayerOwned ? "#86efac" : "#e7cba0";
+      ctx.fillText(tStr, 0, by + 9.8);
     }
 
     ctx.restore();
