@@ -4,9 +4,10 @@ const GameUI = {
   currentTab: "map",
   chronicleFilter: "all",
   recruitSubTab: "free", // free | tavern | prisoner | enemy | mine
-  recruitFilters: { province: "all", quality: "all", sort: "war", ageGroup: "all", q: "" },
+  recruitFilters: { province: "all", quality: "all", sort: "war", ageGroup: "all", role: "all", q: "" },
   govSelectedCityId: null,
   milFromCityId: null,
+  milTargetCityId: null,
 
   esc(s) {
     return String(s ?? "")
@@ -427,6 +428,7 @@ const GameUI = {
       actionBtns = `
         <button type="button" class="btn-wood-plaque" data-act="goto-gov" data-city="${city.id}">Nâng cấp</button>
         <button type="button" class="btn-wood-plaque" data-act="goto-mil" data-city="${city.id}">Tuyển binh</button>
+        <button type="button" class="btn-gold btn-xs" style="flex:1 1 100%" data-act="quick-upgrade-city" data-city="${city.id}">⚡ Nâng Nhanh +1 Cả 6 Công Trình</button>
       `;
     } else if (GameEngine.state.stage === "wanderer" || GameEngine.state.stage === "vassal") {
       if (!isHere) {
@@ -896,6 +898,22 @@ const GameUI = {
         </div>
       </div>
 
+      <div class="ink-card" style="margin-bottom:14px;border-color:rgba(234,179,8,0.45)">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <strong style="color:#fde047;font-size:13.5px">⚡ Nâng Cấp Nhanh Thành Trì &amp; Đồng Loạt Toàn Quốc</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-gold btn-xs" id="btn-quick-up-city">⚡ +1 Cả 6 Công Trình (${this.esc(city.name)})</button>
+            <button type="button" class="btn-jade btn-xs" id="btn-quick-dev-city">✨ Gói Chấn Hưng Thành</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span style="font-size:11.5px;color:var(--text-muted)">Nâng +1 Toàn Quốc (${myCities.length} thành):</span>
+          ${Object.values(BUILDINGS_META)
+            .map((bm) => `<button type="button" class="btn-wood-plaque btn-xs" data-quick-all="${bm.id}">${bm.icon} +1 ${bm.name}</button>`)
+            .join("")}
+        </div>
+      </div>
+
       <h3 class="panel-heading" style="margin-bottom:10px"><span>🏗️</span> Nâng Cấp 6 Công Trình Trọng Yếu Tại ${this.esc(city.name)}</h3>
       <div class="cards-grid">
         ${Object.values(BUILDINGS_META)
@@ -914,7 +932,10 @@ const GameUI = {
               <div class="card-footer-btns">
                 ${
                   lv < 10
-                    ? `<button type="button" class="btn-gold btn-sm" data-up-b="${bm.id}">⬆️ Nâng Cấp ${lv + 1} (${nextCost} Vàng)</button>`
+                    ? `
+                      <button type="button" class="btn-gold btn-sm" data-up-b="${bm.id}">⬆️ Nâng Cấp ${lv + 1} (${nextCost} V)</button>
+                      <button type="button" class="btn-wood-plaque btn-sm" data-up-max="${bm.id}" title="Nâng liên tiếp tới cấp cao nhất có thể với số Vàng hiện có">⚡ Nâng Max</button>
+                    `
                     : `<span class="origin-badge jade">Đã Đạt Đỉnh Cấp</span>`
                 }
               </div>
@@ -993,9 +1014,37 @@ const GameUI = {
       this.toast(r.msg, r.ok ? "jade" : "crimson");
       this.refreshAll();
     });
+    container.querySelector("#btn-quick-up-city")?.addEventListener("click", () => {
+      const r = GameEngine.quickUpgradeCityAll(city.id);
+      if (r.ok) SoundEngine.playCoin();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelector("#btn-quick-dev-city")?.addEventListener("click", () => {
+      const r = GameEngine.quickDevelopCityPackage(city.id);
+      if (r.ok) SoundEngine.playCourtBell();
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelectorAll("[data-quick-all]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.quickUpgradeAllCitiesByType(btn.dataset.quickAll);
+        if (r.ok) SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
     container.querySelectorAll("[data-up-b]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const r = GameEngine.upgradeBuilding(city.id, btn.dataset.upB);
+        if (r.ok) SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
+    container.querySelectorAll("[data-up-max]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.quickUpgradeBuildingToMax(city.id, btn.dataset.upMax);
         if (r.ok) SoundEngine.playCoin();
         this.toast(r.msg, r.ok ? "gold" : "crimson");
         this.refreshAll();

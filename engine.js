@@ -288,6 +288,18 @@ const GameEngine = {
     return this.state ? this.state.characters[this.state.playerId] : null;
   },
 
+  isFactionRuler(charId) {
+    if (!this.state || !charId) return false;
+    return Object.values(this.state.factions).some((f) => f.alive && f.rulerId === charId);
+  },
+
+  isMilitaryGeneral(char) {
+    if (!char) return true;
+    if (char.role === "war") return true;
+    if (char.role === "scholar") return false;
+    return (char.war || 0) + (char.lead || 0) >= (char.int || 0) + (char.pol || 0);
+  },
+
   getAge(char) {
     if (!char) return 20;
     const refYear = char.alive ? (this.state ? this.state.year : 189) : char.deathYear || this.state.year;

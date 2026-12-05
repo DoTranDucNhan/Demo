@@ -194,6 +194,9 @@ Object.assign(GameEngine, {
     if (target.faction === "player_faction" || target.faction === "player_retinue") {
       return { ok: false, msg: `${target.name} đã ở dưới trướng của ngài.` };
     }
+    if (this.isFactionRuler(target.id)) {
+      return { ok: false, msg: `${target.name} là Chủ một phương đang cát cứ, không thể chiêu mộ làm thuộc tướng!` };
+    }
     if (target.faction !== null) {
       return { ok: false, msg: `${target.name} đang phục vụ phe khác. Hãy dùng Ly gián / Chiêu hàng ở tab Tướng Địch!` };
     }
@@ -585,6 +588,69 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `Đã áp dụng Ủy nhiệm Thái thú (${mode}) cho toàn bộ ${cities.length} thành trì!` };
   },
 
+  /* ---------------- CÁC TÍNH NĂNG NÂNG CẤP NHANH (QUICK UPGRADES) ---------------- */
+  quickUpgradeCityAll(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền nâng cấp thành này." };
+    const city = this.getCity(cityId);
+    const done = [];
+    for (const bk of Object.keys(BUILDINGS_META)) {
+      if ((city.buildings[bk] || 1) >= 10) continue;
+      const r = this.upgradeBuilding(cityId, bk);
+      if (r.ok) done.push(`${BUILDINGS_META[bk].name} Cấp ${city.buildings[bk]}`);
+    }
+    if (done.length === 0) return { ok: false, msg: `Không đủ Vàng hoặc tất cả công trình tại ${city.name} đã đạt Cấp 10.` };
+    return { ok: true, msg: `⚡ Nâng nhanh ${city.name}: ${done.join(", ")}!` };
+  },
+
+  quickUpgradeBuildingToMax(cityId, bKey) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền nâng cấp thành này." };
+    const city = this.getCity(cityId);
+    const meta = BUILDINGS_META[bKey];
+    if (!meta) return { ok: false, msg: "Công trình không hợp lệ." };
+    const startLv = city.buildings[bKey] || 1;
+    let count = 0;
+    while ((city.buildings[bKey] || 1) < 10) {
+      const r = this.upgradeBuilding(cityId, bKey);
+      if (!r.ok) break;
+      count++;
+    }
+    if (count === 0) return { ok: false, msg: `Chưa đủ Vàng nâng ${meta.name} hoặc đã đạt Cấp 10.` };
+    return { ok: true, msg: `⚡ ${city.name}: Nâng liên tiếp ${meta.name} từ Cấp ${startLv} → Cấp ${city.buildings[bKey]} (+${count} cấp)!` };
+  },
+
+  quickUpgradeAllCitiesByType(bKey) {
+    const meta = BUILDINGS_META[bKey];
+    if (!meta) return { ok: false, msg: "Công trình không hợp lệ." };
+    const cities = [...this.getPlayerCities()].sort((a, b) => (a.buildings[bKey] || 1) - (b.buildings[bKey] || 1));
+    let count = 0;
+    for (const c of cities) {
+      if ((c.buildings[bKey] || 1) >= 10) continue;
+      const r = this.upgradeBuilding(c.id, bKey);
+      if (r.ok) count++;
+    }
+    if (count === 0) return { ok: false, msg: `Không đủ Vàng nâng ${meta.name} hoặc toàn quốc đã đạt Cấp 10.` };
+    return { ok: true, msg: `🏗️ Nâng cấp đồng loạt: Đã nâng +1 cấp ${meta.name} tại ${count}/${cities.length} thành trì!` };
+  },
+
+  quickDevelopCityPackage(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền chỉnh đốn thành này." };
+    const city = this.getCity(cityId);
+    const notes = [];
+    if (city.security < 85 && this.getActiveGold() >= 60) {
+      if (this.patrolCity(cityId).ok) notes.push("Tuần tra");
+    }
+    if (city.publicOrder < 82 && this.getActiveFood() >= 250) {
+      if (this.reliefCity(cityId).ok) notes.push("Cứu tế");
+    }
+    if (city.defense < city.maxDefense && this.getActiveGold() >= 90) {
+      if (this.repairCityWalls(cityId).ok) notes.push("Gia cố tường");
+    }
+    if (notes.length === 0) {
+      return { ok: false, msg: `${city.name} hiện đã ổn định (hoặc chưa đủ Vàng/Lương cho gói chấn hưng).` };
+    }
+    return { ok: true, msg: `✨ Gói chấn hưng ${city.name}: Đã thực hiện ${notes.join(" + ")}!` };
+  },
+
   /* ==========================================================================
      QUÂN SỰ: CHIÊU MỘ 5 BINH CHỦNG, ĐIỀU QUÂN & TRẬN CHIẾN THEO HIỆP
      ========================================================================== */
@@ -644,6 +710,36 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `Đã điều động ${movedTotal} quân từ ${fromCity.name} sang ${toCity.name} (tiêu hao ${supply} lương tiếp tế).` };
   },
 
+  /* Đường hành quân tiến đánh hợp lệ: chỉ đi qua thành phe ta hoặc đồng minh, bước cuối đánh thành địch (không nhảy cóc qua quan ải địch!) */
+  getAttackPathToEnemy(fromCityId, targetCityId, maxHops = 3) {
+    if (fromCityId === targetCityId) return null;
+    const myFac = this.state.factions.player_faction;
+    const nowT = this.getTurnIndex();
+    const canTransit = (cid) => {
+      const c = this.state.cities[cid];
+      if (!c) return false;
+      if (c.owner === "player_faction") return true;
+      return (myFac?.allies?.[c.owner] || 0) > nowT;
+    };
+
+    const queue = [[fromCityId]];
+    const visited = new Set([fromCityId]);
+    while (queue.length > 0) {
+      const path = queue.shift();
+      if (path.length - 1 >= maxHops) continue;
+      const cur = this.state.cities[path[path.length - 1]];
+      if (!cur) continue;
+      for (const nxt of cur.links) {
+        if (nxt === targetCityId) return [...path, nxt];
+        if (!visited.has(nxt) && canTransit(nxt)) {
+          visited.add(nxt);
+          queue.push([...path, nxt]);
+        }
+      }
+    }
+    return null;
+  },
+
   /* ---------------- KHỞI ĐỘNG TRẬN CHIẾN (BATTLE MODAL) ---------------- */
   startUprisingBattle(targetCityId, customFactionName = "", customBanner = "", customColor = "#b91c1c") {
     const city = this.getCity(targetCityId);
@@ -656,7 +752,6 @@ Object.assign(GameEngine, {
       return { ok: false, msg: "Cần ít nhất 80 Nghĩa quân / Thân binh để dựng cờ khởi nghĩa công thành!" };
     }
 
-    // Khi dựng cờ khởi nghĩa nhân dân địa phương hưởng ứng thêm nghĩa dũng
     const militiaBonus = Math.round(180 + this.state.resources.prestige * 2.2);
     myUnits.infantry += militiaBonus;
 
@@ -678,24 +773,38 @@ Object.assign(GameEngine, {
     if (fromCity.owner !== "player_faction") return { ok: false, msg: "Thành xuất phát không thuộc phe ta." };
     if (targetCity.owner === "player_faction") return { ok: false, msg: "Mục tiêu đã thuộc phe ta." };
 
-    const path = this.getShortestPath(fromCityId, targetCityId);
-    if (!path || path.length > 4) {
-      return { ok: false, msg: "Mục tiêu quá xa (chỉ có thể xuất chinh đánh thành lân cận tối đa 3 chặng đường)!" };
+    const cmd = this.getChar(commanderId || this.state.playerId);
+    if (!cmd || !cmd.alive || this.getAge(cmd) < 16) {
+      return { ok: false, msg: "Chủ soái phải là tướng trưởng thành (>= 16 tuổi) thuộc phe ta!" };
+    }
+    if (cmd.wounded && cmd.health < 25) {
+      return { ok: false, msg: `${cmd.name} đang trọng thương nặng (${cmd.health}%), không thể cầm quân xuất chinh!` };
     }
 
-    // Kiểm tra liên minh
+    const path = this.getAttackPathToEnemy(fromCityId, targetCityId, 3);
+    if (!path) {
+      return {
+        ok: false,
+        msg: "Đường tiến quân bị thành/quan ải địch chặn ngang! Phải đánh chiếm thành giáp ranh trước rồi mới tiến sâu vào nội địa!"
+      };
+    }
+
     const allyUntil = this.state.factions.player_faction?.allies?.[targetCity.owner] || 0;
     if (allyUntil > this.getTurnIndex()) {
       return { ok: false, msg: "Đang trong thời hạn Minh ước với phe này. Hãy Tuyên chiến hủy minh ước trước!" };
     }
 
+    const totalAvail = this.getTotalUnits(fromCity.units);
+    if (totalAvail < 400) {
+      return { ok: false, msg: `${fromCity.name} cần tối thiểu 400 quân (để giữ lại ít nhất 200 quân thủ thành và xuất chinh >= 200 quân)!` };
+    }
+    const maxAllowedRatio = Math.min(deployPct, (totalAvail - 200) / totalAvail);
     const atkUnits = {};
     for (const k of Object.keys(UNIT_TYPES)) {
-      const send = Math.floor((fromCity.units[k] || 0) * deployPct);
-      atkUnits[k] = send;
+      atkUnits[k] = Math.floor((fromCity.units[k] || 0) * maxAllowedRatio);
     }
     const totalSend = this.getTotalUnits(atkUnits);
-    if (totalSend < 200) return { ok: false, msg: "Cần xuất chinh ít nhất 200 binh sĩ." };
+    if (totalSend < 200) return { ok: false, msg: "Cần xuất chinh ít nhất 200 binh sĩ (vẫn để lại tối thiểu 200 quân thủ thành)." };
 
     const hops = path.length - 1;
     const foodNeeded = this.calculateMarchFoodCost(totalSend, hops);
@@ -703,18 +812,25 @@ Object.assign(GameEngine, {
       return { ok: false, msg: `Đường tiếp tế (${hops} chặng) cần ${foodNeeded} Lương thảo cho chiến dịch này!` };
     }
 
-    // Khấu trừ quân xuất phát & lương tiếp tế
     for (const k of Object.keys(UNIT_TYPES)) {
       fromCity.units[k] -= atkUnits[k];
     }
     this.spendFood(foodNeeded);
 
+    if (!Array.isArray(this.state.recentBattles)) this.state.recentBattles = [];
+    this.state.recentBattles.push({
+      fromId: fromCityId,
+      toId: targetCityId,
+      color: this.state.factions.player_faction?.color || "#b91c1c",
+      turn: this.getTurnIndex()
+    });
+
     return this.createBattleInstance({
       mode: "campaign",
       fromCityId,
       targetCityId,
-      commanderId: commanderId || this.state.playerId,
-      viceId,
+      commanderId: cmd.id,
+      viceId: viceId && viceId !== cmd.id ? viceId : null,
       atkUnits,
       supplyPaid: foodNeeded
     });

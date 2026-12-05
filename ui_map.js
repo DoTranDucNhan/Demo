@@ -257,7 +257,11 @@ const MapRenderer = {
   startLoop() {
     const step = () => {
       this.animTick += 0.04;
-      if (GameEngine.state && !document.getElementById("game-app")?.classList.contains("hidden")) {
+      if (
+        GameEngine.state &&
+        !document.getElementById("game-app")?.classList.contains("hidden") &&
+        !document.getElementById("map-view")?.classList.contains("hidden")
+      ) {
         this.drawMainMap();
         this.drawMiniMap();
       }

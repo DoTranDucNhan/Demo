@@ -18,11 +18,13 @@ Object.assign(GameUI, {
     else if (this.recruitSubTab === "enemy") source = enemyList;
     else if (this.recruitSubTab === "mine") source = myList;
 
-    // Áp dụng bộ lọc Châu, Phẩm chất, Tuổi tác, Từ khóa & Sắp xếp Võ/Trí/Chính
+    // Áp dụng bộ lọc Châu, Phẩm chất, Văn/Võ, Tuổi tác, Từ khóa & Sắp xếp Võ/Trí/Chính
     const f = this.recruitFilters;
     const filtered = source.filter((c) => {
       if (f.province !== "all" && c.province !== f.province) return false;
       if (f.quality !== "all" && c.quality !== f.quality) return false;
+      if (f.role === "war" && !GameEngine.isMilitaryGeneral(c)) return false;
+      if (f.role === "scholar" && GameEngine.isMilitaryGeneral(c)) return false;
       const age = GameEngine.getAge(c);
       if (f.ageGroup === "young" && age >= 30) return false;
       if (f.ageGroup === "prime" && (age < 30 || age >= 50)) return false;
@@ -33,7 +35,39 @@ Object.assign(GameUI, {
 
     filtered.sort((a, b) => (b[f.sort] || 0) - (a[f.sort] || 0));
 
+    const warList = filtered.filter((c) => GameEngine.isMilitaryGeneral(c));
+    const scholarList = filtered.filter((c) => !GameEngine.isMilitaryGeneral(c));
     const myEnvoys = myList.filter((g) => GameEngine.getAge(g) >= 16);
+
+    const renderDualSections = () => {
+      if (filtered.length === 0) {
+        return `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Không có nhân vật nào khớp bộ lọc hiện tại. Khi qua các mốc năm lịch sử (190–245+), danh tướng thế hệ mới sẽ liên tục xuất thế!</p></div>`;
+      }
+      let html = "";
+      if (warList.length > 0) {
+        html += `
+          <div class="role-section-banner war">
+            <span>⚔️ VÕ TƯỚNG CHINH CHIẾN (${warList.length})</span>
+            <small>Xung phong hãm trận • Dẫn binh công thành • Đấu tướng</small>
+          </div>
+          <div class="cards-grid" style="margin-bottom:16px">
+            ${warList.slice(0, 36).map((c) => this.renderGeneralRecruitCard(c)).join("")}
+          </div>
+        `;
+      }
+      if (scholarList.length > 0) {
+        html += `
+          <div class="role-section-banner scholar">
+            <span>📜 VĂN THẦN MƯU SĨ (${scholarList.length})</span>
+            <small>Trị quốc an dân • Mưu lược quân sư • Ngoại giao & Gián điệp</small>
+          </div>
+          <div class="cards-grid">
+            ${scholarList.slice(0, 36).map((c) => this.renderGeneralRecruitCard(c)).join("")}
+          </div>
+        `;
+      }
+      return html;
+    };
 
     container.innerHTML = `
       <div class="tabs-bar">
@@ -50,6 +84,11 @@ Object.assign(GameUI, {
           : `
         <div class="filter-strip">
           <input type="text" id="flt-q" placeholder="🔍 Tên / Tự tướng..." value="${this.esc(f.q)}" />
+          <select id="flt-role" class="ink-select">
+            <option value="all" ${f.role === "all" ? "selected" : ""}>Tất cả (⚔️ Võ &amp; 📜 Văn)</option>
+            <option value="war" ${f.role === "war" ? "selected" : ""}>⚔️ Võ Tướng (${warList.length})</option>
+            <option value="scholar" ${f.role === "scholar" ? "selected" : ""}>📜 Văn Thần (${scholarList.length})</option>
+          </select>
           <select id="flt-prov" class="ink-select">
             <option value="all">Tất cả 13 Châu</option>
             ${PROVINCES_DATA.map((p) => `<option value="${p.id}" ${f.province === p.id ? "selected" : ""}>${p.name}</option>`).join("")}
@@ -82,15 +121,7 @@ Object.assign(GameUI, {
           </div>
         </div>
 
-        <div class="cards-grid">
-          ${
-            filtered
-              .slice(0, 48)
-              .map((c) => this.renderGeneralRecruitCard(c))
-              .join("") ||
-            `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Không có nhân vật nào khớp bộ lọc hiện tại. Khi qua các mốc năm lịch sử (190–245+), danh tướng thế hệ mới sẽ liên tục xuất thế!</p></div>`
-          }
-        </div>
+        ${renderDualSections()}
       `
       }
     `;
@@ -112,6 +143,7 @@ Object.assign(GameUI, {
       });
     };
     bindFlt("#flt-q", "q");
+    bindFlt("#flt-role", "role");
     bindFlt("#flt-prov", "province");
     bindFlt("#flt-qual", "quality");
     bindFlt("#flt-sort", "sort");
@@ -211,9 +243,17 @@ Object.assign(GameUI, {
     const prov = GameEngine.getProvinceMeta(c.province);
     const fac = c.faction ? GameEngine.state.factions[c.faction] : null;
     const cost = c.quality === "legendary" ? 260 : c.quality === "epic" ? 180 : 100;
+    const isMil = GameEngine.isMilitaryGeneral(c);
+    const isRuler = GameEngine.isFactionRuler(c.id);
+    const isOtherRuler = isRuler && c.id !== GameEngine.state.playerId;
 
     let footer = "";
-    if (this.recruitSubTab === "free" || this.recruitSubTab === "tavern") {
+    if (isOtherRuler && this.recruitSubTab !== "prisoner") {
+      footer = `
+        <span class="badge-tag" style="color:#fcd34d;border-color:#d4af37;background:rgba(212,175,55,0.12)">👑 Quân Chủ Một Phương (Không thể làm thuộc tướng)</span>
+        <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
+      `;
+    } else if (this.recruitSubTab === "free" || this.recruitSubTab === "tavern") {
       const visitTag = (c.difficulty || 1) >= 2 ? ` (${c.visitCount || 0}/${c.difficulty} lần mời)` : "";
       footer = `
         <button type="button" class="btn-gold btn-xs" data-rec-free="${c.id}">📜 Chiêu Mộ${visitTag} (-${cost}V)</button>
@@ -245,11 +285,12 @@ Object.assign(GameUI, {
           ${this.renderAvatarBox(c, "md")}
           <div class="char-card-info">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <span class="char-card-name" data-char-id="${c.id}">${this.esc(c.name)} (${this.esc(c.courtesy)})</span>
+              <span class="char-card-name" data-char-id="${c.id}">${isRuler ? "👑 " : ""}${this.esc(c.name)} (${this.esc(c.courtesy)})</span>
               <span class="quality-tag ${c.quality}">${this.qualityLabel(c.quality)}</span>
+              <span class="badge-tag" style="font-size:10.5px;padding:1px 6px;border-color:${isMil ? "#b91c1c" : "#1d4ed8"};color:${isMil ? "#fca5a5" : "#93c5fd"}">${isMil ? "⚔️ Võ" : "📜 Văn"}</span>
             </div>
             <div style="font-size:11.5px;color:var(--text-muted)">
-              ${GameEngine.getAge(c)} tuổi • ${prov.name} • ${fac ? `<strong style="color:${fac.color}">${this.esc(fac.name)}</strong>` : "Tại Dã"}
+              ${GameEngine.getAge(c)} tuổi • ${prov.name} • ${fac ? `<strong style="color:${fac.color}">${this.esc(fac.name)}</strong>${isRuler ? " (Chủ soái)" : ""}` : "Tại Dã"}
             </div>
             <div style="font-size:11px;color:#fcd34d">✨ ${this.esc(c.skill?.name || "Võ học")} • Thân mật: ${c.intimacy || 15}</div>
           </div>
@@ -316,16 +357,23 @@ Object.assign(GameUI, {
     const fromCity = GameEngine.getCity(this.milFromCityId);
     const generals = GameEngine.getPlayerGenerals().filter((g) => GameEngine.getAge(g) >= 16);
 
-    // Các thành địch trong phạm vi xuất chinh (1–3 chặng đường)
+    // Các thành địch trong phạm vi xuất chinh hợp lệ (đi qua thành phe ta/đồng minh, KHÔNG nhảy cóc qua thành/quan ải địch)
     const enemyTargets = [];
     for (const ec of Object.values(st.cities)) {
       if (ec.owner === "player_faction") continue;
-      const path = GameEngine.getShortestPath(fromCity.id, ec.id);
-      if (path && path.length <= 4) {
-        enemyTargets.push({ city: ec, hops: path.length - 1 });
+      const path = GameEngine.getAttackPathToEnemy(fromCity.id, ec.id, 3);
+      if (path) {
+        enemyTargets.push({ city: ec, hops: path.length - 1, path });
       }
     }
     enemyTargets.sort((a, b) => a.hops - b.hops);
+    const selectedTargetId =
+      this.milTargetCityId && enemyTargets.some((t) => t.city.id === this.milTargetCityId)
+        ? this.milTargetCityId
+        : enemyTargets[0]?.city.id || "";
+    this.milTargetCityId = selectedTargetId || null;
+
+    const fromTotalTroops = GameEngine.getTotalUnits(fromCity.units);
 
     container.innerHTML = `
       <div class="filter-strip">
@@ -365,18 +413,25 @@ Object.assign(GameUI, {
           ${
             st.playerFactionId !== "player_faction"
               ? `<p style="color:var(--text-muted)">Hãy Tạo Phản Cát Cứ trước để tự mình phát động chiến tranh mở cõi!</p>`
-              : `
+              : enemyTargets.length === 0
+                ? `<p style="color:var(--text-muted);margin:0">Chưa có thành địch nào nối đường hợp lệ từ <strong>${this.esc(fromCity.name)}</strong> (quân đội chỉ được hành quân qua đất phe ta/đồng minh, không thể nhảy cóc vượt qua thành hay quan ải địch đang chắn đường).</p>`
+                : `
             <div class="form-group">
-              <label>Mục tiêu thành / quan ải địch (kèm số chặng tiếp tế lương):</label>
+              <label>Mục tiêu thành / quan ải địch (đường hành quân hợp lệ, không vượt qua thành địch):</label>
               <select id="sel-atk-target" class="ink-select">
-                ${enemyTargets.map(({ city: ec, hops }) => `<option value="${ec.id}">${this.esc(ec.name)} (${GameEngine.state.factions[ec.owner]?.name}) — ${hops} chặng${ec.isPass ? " [Quan ải]" : ""}</option>`).join("")}
+                ${enemyTargets
+                  .map(
+                    ({ city: ec, hops }) =>
+                      `<option value="${ec.id}" ${ec.id === selectedTargetId ? "selected" : ""}>${this.esc(ec.name)} (${GameEngine.state.factions[ec.owner]?.name || "Vô chủ"}) — ${hops} chặng${ec.isPass ? " [Quan ải]" : ""}${ec.isNaval ? " [Thủy chiến]" : ""}</option>`
+                  )
+                  .join("")}
               </select>
             </div>
             <div class="form-row-2">
               <div class="form-group">
                 <label>Chủ Soái Thống Binh:</label>
                 <select id="sel-atk-cmd" class="ink-select">
-                  ${generals.map((g) => `<option value="${g.id}">${this.esc(g.name)} (Thống ${g.lead}/Võ ${g.war})</option>`).join("")}
+                  ${generals.map((g) => `<option value="${g.id}">${this.esc(g.name)} (Thống ${g.lead}/Võ ${g.war}${g.health < 25 ? " — Trọng thương" : ""})</option>`).join("")}
                 </select>
               </div>
               <div class="form-group">
@@ -388,13 +443,14 @@ Object.assign(GameUI, {
               </div>
             </div>
             <div class="form-group">
-              <label>Tỷ lệ xuất quân từ ${this.esc(fromCity.name)}:</label>
+              <label>Tỷ lệ xuất quân từ ${this.esc(fromCity.name)} (bắt buộc giữ tối thiểu 200 quân thủ thành):</label>
               <select id="sel-atk-pct" class="ink-select">
                 <option value="0.5">50% Quân đồn trú (Giữ nửa quân thủ thành)</option>
                 <option value="0.75" selected>75% Đại quân chủ lực</option>
                 <option value="0.9">90% Dốc toàn lực quyết chiến</option>
               </select>
             </div>
+            <div id="mil-campaign-forecast" class="ink-card" style="background:rgba(0,0,0,0.22);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
             <button type="button" id="btn-launch-campaign" class="btn-imperial">🥁 Nổi Trống Xuất Chinh!</button>
           `
           }
@@ -416,10 +472,63 @@ Object.assign(GameUI, {
       </div>
     `;
 
+    const updateForecast = () => {
+      const box = container.querySelector("#mil-campaign-forecast");
+      if (!box) return;
+      const targetId = container.querySelector("#sel-atk-target")?.value;
+      const pct = Number(container.querySelector("#sel-atk-pct")?.value || 0.75);
+      const entry = enemyTargets.find((t) => t.city.id === targetId);
+      if (!entry) {
+        box.innerHTML = "";
+        return;
+      }
+      const ec = entry.city;
+      const hops = entry.hops;
+      const maxDeploy = Math.max(0, fromTotalTroops - 200);
+      const sentTroops = Math.min(Math.floor(fromTotalTroops * pct), maxDeploy);
+      const keptTroops = Math.max(0, fromTotalTroops - sentTroops);
+      const enemyTroops = GameEngine.getTotalUnits(ec.units);
+      const isWinter = st.month >= 11 || st.month <= 1;
+      const foodCost = Math.round((80 + sentTroops * 0.25) * hops * (isWinter ? 2 : 1));
+      const routeNames = entry.path.map((cid) => GameEngine.getCity(cid)?.name || cid).join(" → ");
+      const activeFood = GameEngine.getActiveFood();
+      const alerts = [];
+      if (fromTotalTroops < 500 || sentTroops < 300) alerts.push("⚠️ Cần tối thiểu 500 quân tại thành (xuất >= 300, giữ >= 200).");
+      if (activeFood < foodCost) alerts.push(`⚠️ Thiếu lương thảo (cần ${foodCost.toLocaleString("vi-VN")}, hiện có ${activeFood.toLocaleString("vi-VN")}).`);
+      if (ec.isPass) alerts.push("🏰 Quan ải kiên cố: phòng thủ rất mạnh, nên mang theo 🛞 Xe Công Thành.");
+      if (ec.isNaval) alerts.push("⛵ Vùng sông nước: ⛵ Thủy Quân được nhân x1.45 chiến lực.");
+      if (isWinter) alerts.push("❄️ Mùa Đông giá rét: hao phí lương thảo tiếp tế x2!");
+
+      box.innerHTML = `
+        <div style="font-weight:700;color:var(--border-gold);margin-bottom:4px">📋 Dự Báo Chiến Dịch (${hops} chặng tiếp tế)</div>
+        <div style="color:var(--text-muted);margin-bottom:4px">Tuyến hành quân: <strong style="color:var(--text-primary)">${this.esc(routeNames)}</strong></div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px">
+          <span>⚔️ Xuất kích: <strong style="color:#86efac">${sentTroops.toLocaleString("vi-VN")}</strong></span>
+          <span>🛡️ Giữ thành: <strong>${keptTroops.toLocaleString("vi-VN")}</strong></span>
+          <span>🏯 Quân địch: <strong style="color:#fca5a5">${enemyTroops.toLocaleString("vi-VN")}</strong> (Tường Lv.${ec.buildings?.wall || 1})</span>
+          <span>🌾 Lương cần: <strong style="color:${activeFood >= foodCost ? "#fcd34d" : "#f87171"}">${foodCost.toLocaleString("vi-VN")}</strong></span>
+        </div>
+        ${alerts.length ? `<div style="color:#fca5a5;margin-top:4px;line-height:1.45">${alerts.join("<br/>")}</div>` : `<div style="color:#86efac">✅ Điều kiện hành quân, binh lực &amp; lương thảo đều sẵn sàng!</div>`}
+      `;
+    };
+    updateForecast();
+
     container.querySelector("#sel-mil-city").addEventListener("change", (e) => {
       this.milFromCityId = e.target.value;
       this.renderMilitaryPage(container);
     });
+
+    const selTarget = container.querySelector("#sel-atk-target");
+    if (selTarget) {
+      selTarget.addEventListener("change", (e) => {
+        this.milTargetCityId = e.target.value;
+        updateForecast();
+      });
+    }
+    const selPct = container.querySelector("#sel-atk-pct");
+    if (selPct) {
+      selPct.addEventListener("change", updateForecast);
+    }
 
     container.querySelectorAll("[data-rec-unit]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -437,7 +546,7 @@ Object.assign(GameUI, {
         const cmdId = container.querySelector("#sel-atk-cmd")?.value;
         const viceId = container.querySelector("#sel-atk-vice")?.value || null;
         const pct = Number(container.querySelector("#sel-atk-pct")?.value || 0.75);
-        if (!targetId) return this.toast("Không có mục tiêu lân cận.", "crimson");
+        if (!targetId) return this.toast("Không có mục tiêu lân cận hợp lệ.", "crimson");
         const r = GameEngine.startCampaignBattle(fromCity.id, targetId, cmdId, viceId, pct);
         if (!r.ok) return this.toast(r.msg, "crimson");
         SoundEngine.playWarDrum();

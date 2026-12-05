@@ -293,13 +293,19 @@
           </div>
         </div>
 
-        <!-- Cụm Thời gian & Nút QUA THÁNG rực lửa -->
+        <!-- Cụm Thời gian, Bước Turn (1T/3T/6T/1N) & Nút QUA THÁNG rực lửa -->
         <div class="hud-time-controls">
           <div class="time-display" id="hud-season-tooltip" title="Hiệu ứng thời tiết 4 mùa">
             <div id="hud-date-text" class="date-main">NĂM 189 • THÁNG 1 (MÙA XUÂN)</div>
             <div id="hud-season-text" class="season-sub">🌸 Tuyển quân +25%</div>
           </div>
-          <button type="button" id="btn-next-month" class="btn-imperial btn-turn" title="Kết thúc tháng hiện tại và chuyển sang tháng tiếp theo">
+          <select id="sel-turn-step" class="turn-step-select" title="Chọn thời gian mỗi lượt (Turn)">
+            <option value="1" selected>1 Tháng</option>
+            <option value="3">3 Tháng</option>
+            <option value="6">6 Tháng</option>
+            <option value="12">1 Năm</option>
+          </select>
+          <button type="button" id="btn-next-month" class="btn-imperial btn-turn" title="Kết thúc lượt hiện tại và chuyển sang mốc thời gian kế tiếp">
             QUA THÁNG
           </button>
         </div>

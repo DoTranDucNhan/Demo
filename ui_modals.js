@@ -691,18 +691,27 @@ Object.assign(GameUI, {
       } else if (act === "goto-mil") {
         this.milFromCityId = actBtn.dataset.city;
         this.switchTab("military");
+      } else if (act === "quick-upgrade-city") {
+        const r = GameEngine.quickUpgradeCityAll(actBtn.dataset.city);
+        if (r.ok) SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
       } else if (act === "attack-city-prompt") {
         const targetId = actBtn.dataset.city;
         const myCities = GameEngine.getPlayerCities();
-        const near = myCities.find((mc) => {
-          const path = GameEngine.getShortestPath(mc.id, targetId);
-          return path && path.length <= 4 && GameEngine.getTotalUnits(mc.units) >= 300;
-        });
-        if (!near) {
-          this.toast("Chưa có thành phe ta đủ quân (>= 300) nằm trong phạm vi 3 chặng đường tới mục tiêu này!", "crimson");
+        const candidates = myCities
+          .map((mc) => ({ mc, path: GameEngine.getAttackPathToEnemy(mc.id, targetId, 3) }))
+          .filter((x) => x.path && GameEngine.getTotalUnits(x.mc.units) >= 400)
+          .sort((a, b) => a.path.length - b.path.length || GameEngine.getTotalUnits(b.mc.units) - GameEngine.getTotalUnits(a.mc.units));
+        if (candidates.length === 0) {
+          this.toast(
+            "Chưa có thành phe ta đủ quân (>= 400) có đường hành quân thông suốt tới mục tiêu này (hãy hạ thành/ải chắn đường trước)!",
+            "crimson"
+          );
           return;
         }
-        this.milFromCityId = near.id;
+        this.milFromCityId = candidates[0].mc.id;
+        this.milTargetCityId = targetId;
         this.switchTab("military");
       } else if (act === "spy-scout") {
         const r = GameEngine.runSpyMission(GameEngine.state.playerId, actBtn.dataset.city, "scout");
@@ -735,14 +744,33 @@ Object.assign(GameUI, {
       this.switchTab(this.currentTab === "court" ? "map" : "court");
     });
 
-    // Qua Tháng
-    document.getElementById("btn-next-month").addEventListener("click", () => {
-      const r = GameEngine.advanceMonth();
+    // Bộ chọn thời gian 1 Turn (1 Tháng / 3 Tháng / 6 Tháng / 1 Năm)
+    const selStep = document.getElementById("sel-turn-step");
+    const btnNext = document.getElementById("btn-next-month");
+    const syncTurnBtnLabel = () => {
+      const m = Number(selStep?.value || 1);
+      if (btnNext) {
+        btnNext.textContent = m === 12 ? "QUA 1 NĂM" : m > 1 ? `QUA ${m} THÁNG` : "QUA THÁNG";
+      }
+    };
+    selStep?.addEventListener("change", () => {
+      SoundEngine.playClick();
+      syncTurnBtnLabel();
+    });
+    syncTurnBtnLabel();
+
+    // Qua Lượt (1 / 3 / 6 / 12 tháng)
+    btnNext.addEventListener("click", () => {
+      const step = Number(selStep?.value || 1);
+      const r = GameEngine.advanceTurns(step);
       if (!r.ok) return this.toast(r.msg, "crimson");
       SoundEngine.playCourtBell();
       if (r.isNewYear) {
         SaveManager.saveSlot("auto");
         this.toast(`Chúc mừng Năm Mới ${GameEngine.state.year}! Đã tự động lưu tiến trình.`, "gold");
+      } else if (step > 1) {
+        const stopTxt = r.stoppedReason ? ` (Dừng sau ${r.completed}/${r.requested} tháng: ${r.stoppedReason})` : "";
+        this.toast(`⏳ Đã qua ${r.completed} tháng → Năm ${GameEngine.state.year} Tháng ${GameEngine.state.month}${stopTxt}`, "jade");
       }
       this.refreshAll();
     });

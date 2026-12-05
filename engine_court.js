@@ -185,6 +185,14 @@ Object.assign(GameEngine, {
       return { ok: false, msg: "Mục tiêu mật thám không hợp lệ." };
     }
 
+    if ((mission === "entice" || mission === "sow_discord") && targetCharId && this.isFactionRuler(targetCharId)) {
+      const rObj = this.getChar(targetCharId);
+      return {
+        ok: false,
+        msg: `${rObj?.name || "Quân chủ"} là Chủ một phương, không thể ly gián hay dụ về làm thuộc tướng! Hãy chinh phạt hoặc bức hàng thế lực của họ.`
+      };
+    }
+
     const costMap = { scout: 60, rumor: 120, burn_food: 160, sow_discord: 150, entice: 240, assassinate: 280 };
     const cost = costMap[mission] || 100;
     if (this.getActiveGold() < cost) {
@@ -897,6 +905,38 @@ Object.assign(GameEngine, {
     }
 
     return { ok: true, isNewYear };
+  },
+
+  advanceTurns(months = 1) {
+    const count = Math.max(1, Math.min(12, Number(months) || 1));
+    let completed = 0;
+    let crossedNewYear = false;
+    let stoppedReason = null;
+
+    for (let i = 0; i < count; i++) {
+      const r = this.advanceMonth();
+      if (!r.ok) {
+        if (completed === 0) return r;
+        stoppedReason = r.msg;
+        break;
+      }
+      completed++;
+      if (r.isNewYear) crossedNewYear = true;
+      if (this.state.pendingInheritance) {
+        stoppedReason = "Có Di Chiếu Truyền Ngôi cần xử lý!";
+        break;
+      }
+      if (this.state.activeBattle && !this.state.activeBattle.finished) {
+        stoppedReason = "Địch quân tiến đánh biên ải — bước vào Chiến Trường!";
+        break;
+      }
+      if (this.state.pendingEvent) {
+        stoppedReason = "Có Sự Kiện / Tấu Chương mới cần Chúa công ban chỉ!";
+        break;
+      }
+    }
+
+    return { ok: true, completed, requested: count, isNewYear: crossedNewYear, stoppedReason };
   },
 
   tickCitiesAndEconomy() {
