@@ -7,5 +7,10 @@
     "dev": "node dev-server.js",
     "start": "node dev-server.js",
     "check": "for f in *.js; do node --check \"$f\" || exit 1; done && echo OK"
+  },
+  "dependencies": {
+    "d3-geo": "^3.1.2",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   }
 }

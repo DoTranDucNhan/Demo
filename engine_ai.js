@@ -281,6 +281,18 @@ Object.assign(GameEngine, {
   /* ---------------- RÀ SOÁT TÍNH TOÀN VẸN THẾ LỰC & THÁI THÚ (CHỐNG NGƯỜI CHẾT / SAI PHE) ---------------- */
   sanitizeWorldIntegrity() {
     if (!this.state) return;
+    // 0. Đồng bộ tọa độ địa lý thật (từ d3-geo projection) cho cả file save cũ
+    if (typeof CITIES_DATA !== "undefined") {
+      for (const def of CITIES_DATA) {
+        const sc = this.state.cities[def.id];
+        if (sc && Number.isFinite(def.x) && Number.isFinite(def.y)) {
+          sc.x = def.x;
+          sc.y = def.y;
+          sc.lng = def.lng;
+          sc.lat = def.lat;
+        }
+      }
+    }
     // 1. Làm sạch governorId / viceGovernorId nếu đã mất, chưa xuất thế, hoặc khác phe chủ thành
     for (const c of Object.values(this.state.cities)) {
       if (c.governorId) {

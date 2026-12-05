@@ -26,6 +26,12 @@ const MapRenderer = {
     this.miniCanvas = document.getElementById("mini-map");
     this.miniCtx = this.miniCanvas.getContext("2d");
 
+    const luoyang = typeof CITIES_DATA !== "undefined" ? CITIES_DATA.find((c) => c.id === "lac_duong") : null;
+    if (luoyang && Number.isFinite(luoyang.x) && Number.isFinite(luoyang.y)) {
+      this.camX = luoyang.x;
+      this.camY = luoyang.y;
+    }
+
     this.resize();
     window.addEventListener("resize", () => this.resize());
 
@@ -304,17 +310,244 @@ const MapRenderer = {
     return pc;
   },
 
+  ensureGeoBaseCanvas() {
+    if (this._geoBaseCanvas) return this._geoBaseCanvas;
+
+    const W = MAP_CONFIG.width;
+    const H = MAP_CONFIG.height;
+    const off = document.createElement("canvas");
+    off.width = W;
+    off.height = H;
+    const gctx = off.getContext("2d");
+
+    const proj =
+      typeof THREE_KINGDOMS_PROJECTION === "function"
+        ? THREE_KINGDOMS_PROJECTION
+        : typeof createThreeKingdomsProjection === "function"
+          ? createThreeKingdomsProjection()
+          : ([lng, lat]) => [1150 + (lng - 108.5) * 62, 880 - (lat - 30.5) * 74];
+
+    const geoPath =
+      typeof d3 !== "undefined" && typeof d3.geoPath === "function" ? d3.geoPath(proj, gctx) : null;
+
+    // 1. Nền đại dương cổ phong trầm mặc (Đông Hải, Hoàng Hải, Bột Hải, Nam Hải)
+    const seaGrad = gctx.createLinearGradient(0, 0, W, H);
+    seaGrad.addColorStop(0, "#24343e");
+    seaGrad.addColorStop(0.5, "#1d2c35");
+    seaGrad.addColorStop(1, "#142028");
+    gctx.fillStyle = seaGrad;
+    gctx.fillRect(0, 0, W, H);
+
+    // Lưới kinh vĩ tuyến cổ điển rất mảnh trên biển
+    if (geoPath && typeof d3.geoGraticule === "function") {
+      gctx.save();
+      gctx.beginPath();
+      geoPath(d3.geoGraticule().step([4, 4])());
+      gctx.strokeStyle = "rgba(195, 178, 140, 0.055)";
+      gctx.lineWidth = 1;
+      gctx.stroke();
+      gctx.restore();
+    }
+
+    const traceLandPath = () => {
+      gctx.beginPath();
+      if (geoPath && typeof EAST_ASIA_LAND_GEOJSON !== "undefined") {
+        geoPath(EAST_ASIA_LAND_GEOJSON);
+      }
+    };
+
+    // 2. Vòng sóng ven bờ biển (Coastal Bathymetry Glow) ôm sát đường bờ biển thật
+    gctx.save();
+    traceLandPath();
+    gctx.lineJoin = "round";
+    gctx.strokeStyle = "rgba(110, 152, 168, 0.13)";
+    gctx.lineWidth = 30;
+    gctx.stroke();
+    gctx.strokeStyle = "rgba(145, 184, 195, 0.16)";
+    gctx.lineWidth = 15;
+    gctx.stroke();
+    gctx.strokeStyle = "rgba(186, 210, 212, 0.2)";
+    gctx.lineWidth = 6;
+    gctx.stroke();
+    gctx.restore();
+
+    // 3. Đại lục Đông Á & Hải đảo thật (Liêu Đông, Bột Hải, Sơn Đông, Giang Tô–Quảng Đông, Hải Nam, Đài Loan)
+    gctx.save();
+    traceLandPath();
+    gctx.shadowColor = "rgba(6, 10, 14, 0.82)";
+    gctx.shadowBlur = 24;
+    gctx.shadowOffsetX = 4;
+    gctx.shadowOffsetY = 6;
+    const pat = gctx.createPattern(this.ensureParchmentCache(), "repeat");
+    gctx.fillStyle = pat || "#b59d76";
+    gctx.fill();
+    gctx.shadowColor = "transparent";
+
+    // Cắt mặt nạ (clip) bên trong đường bờ biển thật để tô bóng địa hình, sông ngòi, núi non không lem ra biển
+    gctx.clip();
+
+    // Ánh sáng ấm chiếu vào Trung Nguyên (tâm Lạc Dương - Hứa Xương), sẫm dần vùng thảo nguyên/sa mạc biên viễn
+    const centerPt = proj([112.5, 34.0]) || [1280, 760];
+    const landShade = gctx.createRadialGradient(centerPt[0], centerPt[1], 140, centerPt[0], centerPt[1], 1320);
+    landShade.addColorStop(0, "rgba(238, 218, 178, 0.26)");
+    landShade.addColorStop(0.55, "rgba(155, 128, 90, 0.14)");
+    landShade.addColorStop(1, "rgba(48, 36, 24, 0.56)");
+    gctx.fillStyle = landShade;
+    gctx.fillRect(0, 0, W, H);
+
+    // 4. Hồ lớn theo tọa độ thật (Động Đình, Bà Dương, Thái Hồ)
+    if (typeof REAL_LAKES_GEO !== "undefined") {
+      for (const lake of REAL_LAKES_GEO) {
+        const pts = lake.coords.map((ll) => proj(ll)).filter(Boolean);
+        if (pts.length < 3) continue;
+        gctx.beginPath();
+        pts.forEach(([x, y], idx) => (idx === 0 ? gctx.moveTo(x, y) : gctx.lineTo(x, y)));
+        gctx.closePath();
+        gctx.fillStyle = "#3f6372";
+        gctx.fill();
+        gctx.strokeStyle = "rgba(56, 44, 30, 0.55)";
+        gctx.lineWidth = 1.6;
+        gctx.stroke();
+      }
+    }
+
+    // 5. Sông ngòi thật nối đường cong mượt (Hoàng Hà khúc C Hà Sáo, Trường Giang, Hán Thủy, Hoài Hà, Vị Thủy...)
+    const traceSmoothCurve = (pts) => {
+      gctx.beginPath();
+      gctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const xc = (pts[i][0] + pts[i + 1][0]) / 2;
+        const yc = (pts[i][1] + pts[i + 1][1]) / 2;
+        gctx.quadraticCurveTo(pts[i][0], pts[i][1], xc, yc);
+      }
+      const last = pts[pts.length - 1];
+      gctx.lineTo(last[0], last[1]);
+    };
+
+    if (typeof REAL_RIVERS_GEO !== "undefined") {
+      for (const r of REAL_RIVERS_GEO) {
+        const pts = r.coords.map((ll) => proj(ll)).filter(Boolean);
+        if (pts.length < 2) continue;
+        gctx.lineCap = "round";
+        gctx.lineJoin = "round";
+
+        traceSmoothCurve(pts);
+        gctx.strokeStyle = "rgba(60, 46, 30, 0.45)";
+        gctx.lineWidth = r.width + 3.2;
+        gctx.stroke();
+
+        traceSmoothCurve(pts);
+        gctx.strokeStyle = r.major ? "#3e6474" : "#4b6f7e";
+        gctx.lineWidth = r.width;
+        gctx.stroke();
+
+        traceSmoothCurve(pts);
+        gctx.strokeStyle = "rgba(176, 214, 224, 0.36)";
+        gctx.lineWidth = Math.max(1, r.width * 0.32);
+        gctx.stroke();
+
+        const mid = pts[Math.floor(pts.length * 0.56)];
+        if (mid) {
+          gctx.fillStyle = "rgba(32, 52, 62, 0.88)";
+          gctx.font = r.major ? "italic 700 13.5px Georgia, serif" : "italic 700 11px Georgia, serif";
+          gctx.fillText(r.name, mid[0] + 6, mid[1] - 6);
+        }
+      }
+    }
+
+    // 6. Dãy núi thủy mặc đặt đúng tọa độ địa lý thật (Tần Lĩnh, Thái Hành, Yên Sơn, Kỳ Liên, Ba Thục, Nam Lĩnh...)
+    if (typeof REAL_MOUNTAINS_GEO !== "undefined") {
+      for (const m of REAL_MOUNTAINS_GEO) {
+        const peakPts = m.peaks.map((ll) => proj(ll)).filter(Boolean);
+        for (const [mx, my] of peakPts) {
+          gctx.beginPath();
+          gctx.moveTo(mx - 30, my + 14);
+          gctx.lineTo(mx - 8, my - 18);
+          gctx.lineTo(mx + 5, my + 2);
+          gctx.lineTo(mx + 18, my - 13);
+          gctx.lineTo(mx + 34, my + 14);
+          gctx.closePath();
+          const mGrad = gctx.createLinearGradient(mx - 20, my - 18, mx + 24, my + 14);
+          mGrad.addColorStop(0, "#756148");
+          mGrad.addColorStop(0.55, "#594834");
+          mGrad.addColorStop(1, "rgba(72, 58, 42, 0.14)");
+          gctx.fillStyle = mGrad;
+          gctx.fill();
+
+          gctx.beginPath();
+          gctx.moveTo(mx - 30, my + 14);
+          gctx.lineTo(mx - 8, my - 18);
+          gctx.lineTo(mx - 2, my + 11);
+          gctx.closePath();
+          gctx.fillStyle = "rgba(220, 198, 158, 0.34)";
+          gctx.fill();
+
+          gctx.beginPath();
+          gctx.moveTo(mx - 29, my + 13);
+          gctx.lineTo(mx - 8, my - 18);
+          gctx.lineTo(mx + 5, my + 2);
+          gctx.lineTo(mx + 18, my - 13);
+          gctx.lineTo(mx + 33, my + 13);
+          gctx.strokeStyle = "rgba(48, 37, 25, 0.65)";
+          gctx.lineWidth = 1.4;
+          gctx.stroke();
+        }
+        const pMid = peakPts[Math.floor(peakPts.length / 2)];
+        if (pMid) {
+          gctx.fillStyle = "rgba(58, 44, 28, 0.8)";
+          gctx.font = "700 11px Georgia, serif";
+          gctx.textAlign = "center";
+          gctx.fillText(`⛰ ${m.name}`, pMid[0], pMid[1] + 24);
+          gctx.textAlign = "start";
+        }
+      }
+    }
+
+    gctx.restore(); // Kết thúc clip đất liền
+
+    // 7. Nét mực ven bờ biển sắc nét (bờ biển thật 50m)
+    gctx.save();
+    traceLandPath();
+    gctx.lineJoin = "round";
+    gctx.lineWidth = 3.6;
+    gctx.strokeStyle = "rgba(52, 40, 26, 0.78)";
+    gctx.stroke();
+    gctx.lineWidth = 1.3;
+    gctx.strokeStyle = "rgba(222, 196, 146, 0.45)";
+    gctx.stroke();
+    gctx.restore();
+
+    // 8. Nhãn vùng biển cổ phong
+    const seaLabels = [
+      { text: "BỘT HẢI", sub: "渤海", ll: [119.8, 38.7] },
+      { text: "HOÀNG HẢI", sub: "黃海", ll: [123.3, 35.4] },
+      { text: "ĐÔNG HẢI", sub: "東海", ll: [124.2, 29.0] },
+      { text: "NAM HẢI", sub: "南海", ll: [115.6, 19.6] }
+    ];
+    gctx.save();
+    gctx.textAlign = "center";
+    for (const sl of seaLabels) {
+      const pt = proj(sl.ll);
+      if (!pt) continue;
+      gctx.fillStyle = "rgba(182, 206, 214, 0.28)";
+      gctx.font = "italic 700 18px Georgia, serif";
+      gctx.fillText(sl.text, pt[0], pt[1]);
+      gctx.font = "600 13px Georgia, serif";
+      gctx.fillText(sl.sub, pt[0], pt[1] + 17);
+    }
+    gctx.restore();
+
+    this._geoBaseCanvas = off;
+    return off;
+  },
+
   drawMainMap() {
     const ctx = this.ctx;
     const W = this.cssWidth || 800;
     const H = this.cssHeight || 600;
 
-    // 1. Mặt biển Đông Hải & Nam Hải cổ phong trầm mặc (giống ảnh mẫu)
-    const seaGrad = ctx.createLinearGradient(0, 0, W, H);
-    seaGrad.addColorStop(0, "#2b3942");
-    seaGrad.addColorStop(0.55, "#233038");
-    seaGrad.addColorStop(1, "#192329");
-    ctx.fillStyle = seaGrad;
+    // 1. Nền viền đại dương ngoài khung bản đồ
+    ctx.fillStyle = "#162229";
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
@@ -322,45 +555,17 @@ const MapRenderer = {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // 2. Đại lục Trung Nguyên nền giấy da cừu cổ ấm (Parchment Relief)
-    ctx.save();
-    ctx.beginPath();
-    LANDMASS_OUTLINE.forEach(([x, y], idx) => {
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
+    // 2. Vẽ bản đồ địa lý thật (Natural Earth 50m + sông ngòi + hồ + núi thủy mặc) đã cache siêu mượt
+    ctx.drawImage(this.ensureGeoBaseCanvas(), 0, 0);
 
-    // Bóng đổ bờ biển sâu
-    ctx.shadowColor = "rgba(10, 12, 14, 0.78)";
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetX = 4;
-    ctx.shadowOffsetY = 6;
-
-    const pat = ctx.createPattern(this.ensureParchmentCache(), "repeat");
-    ctx.fillStyle = pat || "#b39b74";
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-
-    // Phủ ánh sáng địa hình ấm ở trung tâm Trung Nguyên & sẫm dần vùng biên ải
-    const landShade = ctx.createRadialGradient(1220, 820, 160, 1250, 880, 1380);
-    landShade.addColorStop(0, "rgba(232, 212, 174, 0.22)");
-    landShade.addColorStop(0.62, "rgba(150, 124, 88, 0.14)");
-    landShade.addColorStop(1, "rgba(58, 45, 31, 0.52)");
-    ctx.fillStyle = landShade;
-    ctx.fill();
-
-    // Viền bờ biển nét mực nâu cổ điển
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = "rgba(62, 48, 32, 0.72)";
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(216, 190, 140, 0.45)";
-    ctx.stroke();
-    ctx.restore();
-
-    // 3. Quầng màu lãnh thổ 13 Châu hoặc Phe Phái (mềm mại trên nền giấy cổ)
+    // 3. Quầng màu lãnh thổ 13 Châu hoặc Phe Phái (clip gọn bên trong đất liền thật, không lem ra biển!)
     const cities = Object.values(GameEngine.state.cities);
+    ctx.save();
+    if (typeof d3 !== "undefined" && typeof THREE_KINGDOMS_PROJECTION === "function" && typeof EAST_ASIA_LAND_GEOJSON !== "undefined") {
+      ctx.beginPath();
+      d3.geoPath(THREE_KINGDOMS_PROJECTION, ctx)(EAST_ASIA_LAND_GEOJSON);
+      ctx.clip();
+    }
     for (const c of cities) {
       let auraColor = "#78716c";
       if (this.viewMode === "province") {
@@ -372,9 +577,9 @@ const MapRenderer = {
         auraColor = troops >= 7000 ? "#b91c1c" : troops >= 3500 ? "#b45309" : "#0f766e";
       }
 
-      const radius = c.tier === 1 ? 120 : c.tier === 2 ? 98 : 74;
+      const radius = c.tier === 1 ? 115 : c.tier === 2 ? 92 : 68;
       const g = ctx.createRadialGradient(c.x, c.y, 8, c.x, c.y, radius);
-      const alpha = this.viewMode === "province" ? 0.28 : this.viewMode === "resource" ? 0.24 : 0.14;
+      const alpha = this.viewMode === "province" ? 0.28 : this.viewMode === "resource" ? 0.24 : 0.16;
       g.addColorStop(0, this.hexToRgba(auraColor, alpha));
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
@@ -382,86 +587,17 @@ const MapRenderer = {
       ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
 
-    // 4. Vẽ Sông Lớn (Hoàng Hà, Trường Giang, Hoài Thủy, Hán Thủy) theo phong cách bản đồ cổ
-    for (const r of RIVERS_DATA) {
-      ctx.beginPath();
-      r.points.forEach(([x, y], idx) => {
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(68, 54, 36, 0.42)";
-      ctx.lineWidth = r.width + 3.5;
-      ctx.stroke();
-
-      ctx.strokeStyle = "#4b6b78";
-      ctx.lineWidth = r.width;
-      ctx.stroke();
-
-      ctx.strokeStyle = "rgba(165, 202, 214, 0.35)";
-      ctx.lineWidth = Math.max(1, r.width * 0.35);
-      ctx.stroke();
-
-      const mid = r.points[Math.floor(r.points.length / 2)];
-      ctx.fillStyle = "rgba(44, 62, 72, 0.85)";
-      ctx.font = "italic 700 13px Georgia, serif";
-      ctx.fillText(r.name, mid[0] + 8, mid[1] - 6);
-    }
-
-    // 5. Vẽ Dãy Núi Điêu Khắc Thủy Mặc Nổi Khối (Shaded Relief Ridges)
-    for (const m of MOUNTAINS_DATA) {
-      for (const [mx, my] of m.peaks) {
-        // Bóng sườn đông
-        ctx.beginPath();
-        ctx.moveTo(mx - 38, my + 18);
-        ctx.lineTo(mx - 10, my - 22);
-        ctx.lineTo(mx + 6, my + 2);
-        ctx.lineTo(mx + 22, my - 16);
-        ctx.lineTo(mx + 44, my + 18);
-        ctx.closePath();
-        const mGrad = ctx.createLinearGradient(mx - 25, my - 22, mx + 30, my + 18);
-        mGrad.addColorStop(0, "#76634b");
-        mGrad.addColorStop(0.5, "#5c4b37");
-        mGrad.addColorStop(1, "rgba(72, 58, 42, 0.15)");
-        ctx.fillStyle = mGrad;
-        ctx.fill();
-
-        // Sườn nắng hướng tây + sống núi
-        ctx.beginPath();
-        ctx.moveTo(mx - 38, my + 18);
-        ctx.lineTo(mx - 10, my - 22);
-        ctx.lineTo(mx - 2, my + 14);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(214, 192, 152, 0.36)";
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(mx - 36, my + 17);
-        ctx.lineTo(mx - 10, my - 22);
-        ctx.lineTo(mx + 6, my + 2);
-        ctx.lineTo(mx + 22, my - 16);
-        ctx.lineTo(mx + 42, my + 17);
-        ctx.strokeStyle = "rgba(52, 40, 27, 0.68)";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-      const p0 = m.peaks[0];
-      ctx.fillStyle = "rgba(62, 48, 32, 0.78)";
-      ctx.font = "700 11px Georgia, serif";
-      ctx.fillText(`⛰ ${m.name}`, p0[0] - 24, p0[1] + 29);
-    }
-
-    // 6. Vẽ Nhãn Chìm 13 Châu Lịch Sử khắc chìm trên bản đồ giấy
+    // 4. Vẽ Nhãn Chìm 13 Châu Lịch Sử tại tâm địa lý thật của từng châu
     for (const p of PROVINCES_DATA) {
       ctx.save();
       ctx.textAlign = "center";
-      ctx.fillStyle = this.viewMode === "province" ? this.hexToRgba(p.color, 0.82) : "rgba(74, 56, 36, 0.34)";
-      ctx.font = "700 26px Georgia, serif";
+      ctx.fillStyle = this.viewMode === "province" ? this.hexToRgba(p.color, 0.82) : "rgba(74, 56, 36, 0.36)";
+      ctx.font = "700 24px Georgia, serif";
       ctx.fillText(p.name.toUpperCase(), p.labelX, p.labelY);
-      ctx.font = "600 15px Georgia, serif";
-      ctx.fillText(p.hanzi, p.labelX, p.labelY + 19);
+      ctx.font = "600 14px Georgia, serif";
+      ctx.fillText(p.hanzi, p.labelX, p.labelY + 18);
       ctx.restore();
     }
 
@@ -794,8 +930,16 @@ const MapRenderer = {
       ctx.restore();
     }
 
-    // 4. Nhãn tên Thành Trì & Thẻ Quân Số Đồn Trú (giống hệt ảnh mẫu: LẠC DƯƠNG + 32,000)
-    const showLabel = c.tier <= 2 || this.zoom >= 0.72 || isSelected || isHovered || c.isPass || isPlayerHere || isPlayerOwned;
+    // 4. Nhãn tên Thành Trì & Thẻ Quân Số Đồn Trú (Zoom LOD: ẩn tên thành nhỏ khi zoom xa)
+    const showLabel =
+      c.tier <= 2 ||
+      isSelected ||
+      isHovered ||
+      isPlayerHere ||
+      isPlayerOwned ||
+      (c.tier === 3 && this.zoom >= 0.72) ||
+      (c.isPass && this.zoom >= 0.76) ||
+      (c.tier >= 4 && this.zoom >= 0.92);
     if (showLabel) {
       const canSee = isPlayerOwned || c.scoutedUntil >= GameEngine.getTurnIndex() || st.stage === "wanderer";
       const troops = GameEngine.getTotalUnits(c.units);
@@ -850,21 +994,8 @@ const MapRenderer = {
     const sx = mw / MAP_CONFIG.width;
     const sy = mh / MAP_CONFIG.height;
 
-    ctx.fillStyle = "#1d272e";
-    ctx.fillRect(0, 0, mw, mh);
-
-    // Nền đại lục giấy cổ thu nhỏ
-    ctx.beginPath();
-    LANDMASS_OUTLINE.forEach(([x, y], idx) => {
-      if (idx === 0) ctx.moveTo(x * sx, y * sy);
-      else ctx.lineTo(x * sx, y * sy);
-    });
-    ctx.closePath();
-    ctx.fillStyle = "#8c7656";
-    ctx.fill();
-    ctx.strokeStyle = "#3e3020";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    // Vẽ bản đồ địa lý thật thu nhỏ từ lớp GeoBase đã cache (đúng 100% đường bờ biển, đảo, sông ngòi)
+    ctx.drawImage(this.ensureGeoBaseCanvas(), 0, 0, mw, mh);
 
     // Các chấm thành trì
     for (const c of Object.values(GameEngine.state.cities)) {
