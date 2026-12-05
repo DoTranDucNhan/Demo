@@ -59,13 +59,13 @@ Object.assign(GameEngine, {
             const remainCities = Object.values(this.state.cities).filter((c) => c.owner === oldOwner);
             if (remainCities.length > 0) {
               ec.cityId = remainCities[0].id;
-            } else {
-              ec.faction = null; // Phe địch diệt vong -> tướng hóa Tại Dã!
+            } else if (ec.id !== this.state.factions[oldOwner]?.rulerId) {
+              ec.faction = null; // Phe địch diệt vong -> thuộc tướng hóa Tại Dã
             }
           }
         }
 
-        this.checkFactionElimination(oldOwner);
+        this.checkFactionElimination(oldOwner, "player_faction");
         this.updatePlayerTitle();
         this.checkUnificationVictory();
       } else {
@@ -133,14 +133,53 @@ Object.assign(GameEngine, {
     return playerWon;
   },
 
-  checkFactionElimination(factionId) {
+  checkFactionElimination(factionId, conqueredByFactionId = null) {
     if (!factionId || factionId === "han_trieu" || !this.state.factions[factionId]) return;
+    const fac = this.state.factions[factionId];
     const left = Object.values(this.state.cities).filter((c) => c.owner === factionId);
-    if (left.length === 0 && this.state.factions[factionId].alive) {
-      this.state.factions[factionId].alive = false;
-      // Giải phóng các tướng còn kẹt của phe bị diệt thành Tại Dã
+    if (left.length === 0 && fac.alive) {
+      fac.alive = false;
+      const ruler = this.getChar(fac.rulerId);
+
+      // Chủ một phương khi mất nước: CHỈ CÓ THỂ QUY HÀNG HOẶC TUẪN QUỐC (CHẾT), KHÔNG HÓA TƯỚNG TẠI DÃ
+      if (ruler && ruler.alive && !ruler.isPrisonerOf) {
+        if (conqueredByFactionId === "player_faction") {
+          if (Math.random() < 0.55) {
+            ruler.alive = false;
+            ruler.faction = null;
+            ruler.deathYear = this.state.year;
+            ruler.deathCause = "Tuẫn quốc khi thành mất nước tan";
+            this.addChronicle("hero", `⚔️ Khí tiết chư hầu: ${ruler.name} tự vẫn tuẫn quốc theo thành trì cuối cùng của ${fac.name}!`);
+          } else {
+            ruler.faction = null;
+            ruler.isPrisonerOf = "player";
+            this.addChronicle("hero", `⛓️ Bắt sống quân chủ: ${ruler.name} bị áp giải về dinh — Chúa công có thể cho Quy hàng hoặc Xử trảm!`);
+          }
+        } else if (conqueredByFactionId && this.state.factions[conqueredByFactionId]?.alive) {
+          if (Math.random() < 0.6) {
+            ruler.alive = false;
+            ruler.faction = null;
+            ruler.deathYear = this.state.year;
+            ruler.deathCause = `Tử trận khi ${fac.name} bị ${this.state.factions[conqueredByFactionId].name} tiêu diệt`;
+            this.addChronicle("hero", `⚔️ Quân chủ ${ruler.name} tử trận khi thế lực ${fac.name} diệt vong!`);
+          } else {
+            ruler.faction = conqueredByFactionId;
+            ruler.loyalty = 75;
+            const winCap = this.state.factions[conqueredByFactionId].capital;
+            if (winCap) ruler.cityId = winCap;
+            this.addChronicle("hero", `🏳️ ${ruler.name} thế cùng lực kiệt, mở cổng quy hàng ${this.state.factions[conqueredByFactionId].name}!`);
+          }
+        } else {
+          ruler.alive = false;
+          ruler.faction = null;
+          ruler.deathYear = this.state.year;
+          ruler.deathCause = "Tuẫn quốc khi thế lực diệt vong";
+        }
+      }
+
+      // Giải phóng các thuộc tướng bình thường còn kẹt của phe bị diệt thành Tại Dã
       for (const ch of Object.values(this.state.characters)) {
-        if (ch.alive && ch.faction === factionId && !ch.isPrisonerOf) {
+        if (ch.alive && ch.id !== fac.rulerId && ch.faction === factionId && !ch.isPrisonerOf) {
           ch.faction = null;
         }
       }
@@ -151,11 +190,11 @@ Object.assign(GameEngine, {
           this.state.resources.inventory.push("ngoc_ty");
           this.addChronicle(
             "world",
-            `✨ CHIẾM ĐƯỢC QUỐC BẢO! Tiêu diệt ${this.state.factions[factionId].name}, ${this.getPlayer().name} thu được Ngọc Tỷ Truyền Quốc!`
+            `✨ CHIẾM ĐƯỢC QUỐC BẢO! Tiêu diệt ${fac.name}, ${this.getPlayer().name} thu được Ngọc Tỷ Truyền Quốc!`
           );
         }
       }
-      this.addChronicle("world", `Thế lực ${this.state.factions[factionId].name} chính thức diệt vong trước bánh xe lịch sử!`);
+      this.addChronicle("world", `Thế lực ${fac.name} chính thức diệt vong trước bánh xe lịch sử!`);
     }
   },
 
@@ -968,13 +1007,22 @@ Object.assign(GameEngine, {
         (isPlayer ? playerTech.orderBonus || 0 : 0);
       c.publicOrder = this.clamp(c.publicOrder + orderDelta, 5, 100);
 
+      const isAIWarlord = !isPlayer && c.owner !== "han_trieu";
       const popFactor = c.population / 75000;
       const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
       const goldGain = Math.round(
-        (42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + adm.pol / 220) * (1 + (isPlayer ? playerTech.goldRate : 0))
+        (42 + c.buildings.market * 28) *
+          popFactor *
+          taxMult *
+          (0.8 + adm.pol / 220) *
+          (1 + (isPlayer ? playerTech.goldRate : isAIWarlord ? 0.24 : 0))
       );
       const foodGain = Math.round(
-        (95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + adm.pol / 220) * (1 + (isPlayer ? playerTech.foodRate : 0))
+        (95 + c.buildings.farm * 58) *
+          popFactor *
+          autumnMult *
+          (0.8 + adm.pol / 220) *
+          (1 + (isPlayer ? playerTech.foodRate : isAIWarlord ? 0.28 : 0))
       );
 
       if (isPlayer) {
@@ -988,6 +1036,7 @@ Object.assign(GameEngine, {
         upkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
       }
       if (isPlayer) upkeep *= 1 - Math.min(0.4, playerTech.supplySave || 0);
+      else if (isAIWarlord) upkeep *= 0.82;
       upkeep = Math.round(upkeep);
 
       factionNetGold[c.owner] = (factionNetGold[c.owner] || 0) + goldGain;

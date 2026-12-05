@@ -360,52 +360,54 @@ Object.assign(GameEngine, {
       const frontline = myCities.filter((c) => c.links.some((nid) => this.state.cities[nid] && this.state.cities[nid].owner !== f.id));
       const rear = myCities.filter((c) => !frontline.includes(c));
 
-      // 1. AI NỘI CHÍNH: Chỉnh thuế & Cứu tế chống bạo động + Nâng cấp 6 Công trình
+      // 1. AI NỘI CHÍNH: Chỉnh thuế & Cứu tế chống bạo động + Nâng cấp tới 2 thành/tháng (tối đa cấp 9)
       for (const c of myCities) {
-        if (c.publicOrder < 46) {
+        if (c.publicOrder < 48) {
           c.taxRate = "low";
-          if (f.food > 1200) {
+          if (f.food > 1000) {
             f.food -= 200;
-            c.publicOrder = Math.min(100, c.publicOrder + 14);
+            c.publicOrder = Math.min(100, c.publicOrder + 15);
           }
-        } else if (c.publicOrder > 78 && f.gold < 600) {
+        } else if (c.publicOrder > 75 && f.gold < 900) {
           c.taxRate = "high";
         } else {
           c.taxRate = "normal";
         }
       }
 
-      if (f.gold > 550) {
-        const upCity = this.pick(frontline.length && Math.random() < 0.6 ? frontline : myCities);
+      const maxUpgrades = myCities.length >= 4 ? 2 : 1;
+      for (let u = 0; u < maxUpgrades; u++) {
+        if (f.gold < 480) break;
+        const upCity = this.pick(frontline.length && Math.random() < 0.65 ? frontline : myCities);
         const isFront = frontline.includes(upCity);
         let bOrder = isFront ? ["barracks", "wall", "forge", "farm", "market"] : ["farm", "market", "academy", "barracks", "wall"];
-        if (f.food < 3000) bOrder = ["farm", "market", "barracks", "wall"];
-        else if (f.gold < 1200) bOrder = ["market", "farm", "barracks", "wall"];
+        if (f.food < 3500) bOrder = ["farm", "market", "barracks", "wall"];
+        else if (f.gold < 1400) bOrder = ["market", "farm", "barracks", "wall"];
 
         let pickB = null;
         let minLv = 10;
         for (const bk of bOrder) {
           const lv = upCity.buildings[bk] || 1;
-          if (lv < minLv && lv < 8) {
+          if (lv < minLv && lv < 9) {
             minLv = lv;
             pickB = bk;
           }
         }
         if (pickB) {
-          const cost = Math.round(BUILDINGS_META[pickB].baseCost * (1 + minLv * 0.5));
-          if (f.gold >= cost + 250) {
+          const cost = Math.round(BUILDINGS_META[pickB].baseCost * (1 + minLv * 0.48));
+          if (f.gold >= cost + 220) {
             f.gold -= cost;
             upCity.buildings[pickB] = minLv + 1;
             if (pickB === "wall") {
-              upCity.maxDefense += 90;
-              upCity.defense = Math.min(upCity.maxDefense, upCity.defense + 90);
+              upCity.maxDefense += 95;
+              upCity.defense = Math.min(upCity.maxDefense, upCity.defense + 95);
             }
           }
         }
       }
 
-      // 2. AI CHIÊU MỘ DANH TƯỚNG TẠI DÃ TRONG VÙNG ẢNH HƯỞNG
-      if (f.gold > 650 && Math.random() < 0.22) {
+      // 2. AI CHIÊU MỘ DANH TƯỚNG TẠI DÃ TRONG VÙNG ẢNH HƯỞNG (chỉ tuyển tướng tại dã thực sự, không đụng chủ phe khác)
+      if (f.gold > 550 && Math.random() < 0.38) {
         const myProvs = new Set(myCities.map((c) => c.province));
         const freeChars = Object.values(this.state.characters).filter(
           (ch) =>
@@ -414,16 +416,17 @@ Object.assign(GameEngine, {
             ch.appeared &&
             ch.faction === null &&
             !ch.isPrisonerOf &&
+            !this.isFactionRuler(ch.id) &&
             myProvs.has(ch.province)
         );
         if (freeChars.length > 0) {
           freeChars.sort((a, b) => b.war + b.int + b.lead - (a.war + a.int + a.lead));
           const targetG = freeChars[0];
-          const chance = targetG.quality === "legendary" ? 0.16 : targetG.quality === "epic" ? 0.3 : 0.55;
+          const chance = targetG.quality === "legendary" ? 0.22 : targetG.quality === "epic" ? 0.38 : 0.65;
           if (Math.random() < chance) {
-            f.gold -= 180;
+            f.gold -= 160;
             targetG.faction = f.id;
-            targetG.loyalty = 84;
+            targetG.loyalty = 86;
             targetG.cityId = myCities[0].id;
             if (targetG.quality === "legendary" || targetG.quality === "epic") {
               this.addChronicle("hero", `Tin thiên hạ: ${f.name} đã chiêu mộ được danh tướng ${targetG.name} (${targetG.courtesy})!`);
@@ -432,43 +435,69 @@ Object.assign(GameEngine, {
         }
       }
 
-      // 3. AI TUYỂN QUÂN ĐA DẠNG 5 BINH CHỦNG THEO BẢN SẮC PHE
-      if (f.gold > 480 && f.food > 1400) {
-        const recruitTarget = this.pick(frontline.length ? frontline : myCities);
-        const cap = 7500 + (4 - recruitTarget.tier) * 2400 + (recruitTarget.buildings.barracks || 1) * 1100;
-        if (this.getTotalUnits(recruitTarget.units) < cap) {
-          const batch = Math.min(480, Math.floor((f.gold - 300) / 1.1));
-          if (batch >= 150) {
+      // 3. AI TUYỂN QUÂN NHANH & QUY MÔ LỚN TẠI NHIỀU THÀNH CÙNG LÚC (tối đa 3 thành/tháng)
+      const recruitPool = [...(frontline.length ? frontline : myCities)];
+      recruitPool.sort((a, b) => this.getTotalUnits(a.units) - this.getTotalUnits(b.units));
+      const maxRecruitCities = Math.min(3, Math.max(1, Math.ceil(myCities.length / 2)));
+      for (let rIdx = 0; rIdx < maxRecruitCities && rIdx < recruitPool.length; rIdx++) {
+        if (f.gold < 420 || f.food < 1200) break;
+        const recruitTarget = recruitPool[rIdx];
+        const cap = 11000 + (4 - recruitTarget.tier) * 3500 + (recruitTarget.buildings.barracks || 1) * 1800;
+        const curTroops = this.getTotalUnits(recruitTarget.units);
+        if (curTroops < cap) {
+          const maxByBarracks = 520 + (recruitTarget.buildings.barracks || 1) * 140;
+          const batch = Math.min(maxByBarracks, 1250, Math.floor((f.gold - 260) / 0.85), cap - curTroops);
+          if (batch >= 200) {
             if (cavFactions.has(f.id)) {
-              recruitTarget.units.cavalry += Math.round(batch * 0.45);
-              recruitTarget.units.infantry += Math.round(batch * 0.35);
-              recruitTarget.units.archer += Math.round(batch * 0.2);
+              recruitTarget.units.cavalry += Math.round(batch * 0.44);
+              recruitTarget.units.infantry += Math.round(batch * 0.32);
+              recruitTarget.units.archer += Math.round(batch * 0.18);
+              recruitTarget.units.siege += Math.round(batch * 0.06);
             } else if (navFactions.has(f.id) && recruitTarget.isNaval) {
               recruitTarget.units.navy += Math.round(batch * 0.42);
-              recruitTarget.units.archer += Math.round(batch * 0.33);
-              recruitTarget.units.infantry += Math.round(batch * 0.25);
+              recruitTarget.units.archer += Math.round(batch * 0.30);
+              recruitTarget.units.infantry += Math.round(batch * 0.22);
+              recruitTarget.units.siege += Math.round(batch * 0.06);
             } else {
-              recruitTarget.units.infantry += Math.round(batch * 0.45);
-              recruitTarget.units.archer += Math.round(batch * 0.25);
-              recruitTarget.units.cavalry += Math.round(batch * 0.2);
-              recruitTarget.units.siege += Math.round(batch * 0.1);
+              recruitTarget.units.infantry += Math.round(batch * 0.42);
+              recruitTarget.units.archer += Math.round(batch * 0.26);
+              recruitTarget.units.cavalry += Math.round(batch * 0.22);
+              recruitTarget.units.siege += Math.round(batch * 0.10);
             }
-            f.gold -= Math.round(batch * 0.72);
-            f.food -= Math.round(batch * 0.35);
+            f.gold -= Math.round(batch * 0.58);
+            f.food -= Math.round(batch * 0.28);
           }
         }
       }
 
-      // 4. AI ĐIỀU QUÂN CHI VIỆN TỪ HẬU PHƯƠNG RA TIỀN TUYẾN
-      if (rear.length > 0 && frontline.length > 0 && Math.random() < 0.45) {
-        const donor = rear.find((c) => this.getTotalUnits(c.units) > 3800);
-        if (donor) {
+      // 4. AI GOM BINH CHIẾN LƯỢC (HẬU PHƯƠNG -> TIỀN TUYẾN & TẬP KẾT ĐẠI QUÂN)
+      if (rear.length > 0 && frontline.length > 0) {
+        for (const donor of rear) {
+          const donorTotal = this.getTotalUnits(donor.units);
+          if (donorTotal <= 1800) continue;
+          // Ưu tiên tiếp viện cho thành tiền tuyến mỏng quân hoặc đang giáp ranh địch mạnh
           frontline.sort((a, b) => this.getTotalUnits(a.units) - this.getTotalUnits(b.units));
           const needy = frontline[0];
+          const sendRatio = Math.min(0.45, (donorTotal - 1200) / donorTotal);
+          if (sendRatio <= 0.08) continue;
           for (const k of Object.keys(UNIT_TYPES)) {
-            const send = Math.floor((donor.units[k] || 0) * 0.35);
+            const send = Math.floor((donor.units[k] || 0) * sendRatio);
             donor.units[k] -= send;
             needy.units[k] = (needy.units[k] || 0) + send;
+          }
+        }
+      }
+
+      // Gom binh tập kết giữa các thành tiền tuyến để tạo mũi nhọn đột phá
+      if (frontline.length >= 2 && Math.random() < 0.65) {
+        const sortedFront = [...frontline].sort((a, b) => this.getTotalUnits(b.units) - this.getTotalUnits(a.units));
+        const spearhead = sortedFront[0];
+        const support = sortedFront.find((c) => c.id !== spearhead.id && c.links.includes(spearhead.id) && this.getTotalUnits(c.units) > 3500);
+        if (support && this.getTotalUnits(spearhead.units) < 22000) {
+          for (const k of Object.keys(UNIT_TYPES)) {
+            const send = Math.floor((support.units[k] || 0) * 0.28);
+            support.units[k] -= send;
+            spearhead.units[k] = (spearhead.units[k] || 0) + send;
           }
         }
       }
@@ -481,23 +510,33 @@ Object.assign(GameEngine, {
       }
     }
 
-    // 6. AI CHIẾN LƯỢC TẤN CÔNG & MỞ RỘNG LÃNH THỔ (tối đa 2 chiến dịch AI/tháng)
-    const maxCampaigns = Math.random() < 0.55 ? 2 : 1;
+    // Tự động phân công Thái thú cho các thành AI mới chiếm hoặc khuyết chức
+    this.assignMissingAIGovernors();
+
+    // 6. AI CHIẾN LƯỢC HỢP BINH TẤN CÔNG & MỞ RỘNG LÃNH THỔ (tối đa 3 chiến dịch AI/tháng)
+    const maxCampaigns = Math.random() < 0.6 ? 3 : 2;
     let launched = 0;
     const shuffled = [...aiFactions].sort(() => Math.random() - 0.5);
 
     for (const attackerFac of shuffled) {
       if (launched >= maxCampaigns) break;
-      if (attackerFac.food < 1100) continue;
+      if (attackerFac.food < 1000) continue;
 
       const atkCities = Object.values(this.state.cities).filter(
-        (c) => c.owner === attackerFac.id && this.getTotalUnits(c.units) >= 3200
+        (c) => c.owner === attackerFac.id && this.getTotalUnits(c.units) >= 2800
       );
       if (atkCities.length === 0) continue;
 
       let bestPlan = null;
       for (const src of atkCities) {
-        const srcTroops = this.getTotalUnits(src.units);
+        // Tính tổng binh lực có thể huy động: thành xuất phát + hợp binh từ tối đa 2 thành đồng phe kề cạnh
+        const rallySources = src.links
+          .map((lid) => this.state.cities[lid])
+          .filter((lc) => lc && lc.owner === attackerFac.id && this.getTotalUnits(lc.units) >= 2600)
+          .slice(0, 2);
+        const rallyBonus = rallySources.reduce((s, rc) => s + Math.floor(this.getTotalUnits(rc.units) * 0.3), 0);
+        const strikeTroops = Math.floor(this.getTotalUnits(src.units) * 0.68) + rallyBonus;
+
         for (const nid of src.links) {
           const dst = this.state.cities[nid];
           if (!dst || dst.owner === attackerFac.id) continue;
@@ -505,27 +544,46 @@ Object.assign(GameEngine, {
           if (allyUntil > turnNow) continue;
 
           const dstTroops = this.getTotalUnits(dst.units);
-          const ratio = (srcTroops * 0.65) / Math.max(800, dstTroops + dst.defense * 1.25);
-          if (ratio >= 0.92 && (!bestPlan || ratio > bestPlan.ratio)) {
-            bestPlan = { src, dst, ratio };
+          const ratio = strikeTroops / Math.max(800, dstTroops + dst.defense * 1.25);
+          if (ratio >= 0.88 && (!bestPlan || ratio > bestPlan.ratio)) {
+            bestPlan = { src, dst, ratio, rallySources };
           }
         }
       }
 
       if (!bestPlan) continue;
-      const { src: srcCity, dst: dstCity } = bestPlan;
+      const { src: srcCity, dst: dstCity, rallySources } = bestPlan;
 
-      // Nếu mục tiêu là thành người chơi -> mở trận thủ thành thực sự (tôn trọng hòa ước & tần suất hợp lý)
-      if (dstCity.owner === "player_faction") {
-        if (this.state.year < 191 || this.state.activeBattle || Math.random() > 0.28) continue;
+      // Hàm trích quân hợp binh từ thành chính + các thành kề cạnh
+      const assembleStrikeUnits = (mainRatio) => {
         const sendUnits = {};
         for (const k of Object.keys(UNIT_TYPES)) {
-          sendUnits[k] = Math.floor((srcCity.units[k] || 0) * 0.58);
+          sendUnits[k] = Math.floor((srcCity.units[k] || 0) * mainRatio);
           srcCity.units[k] -= sendUnits[k];
         }
+        for (const rc of rallySources) {
+          for (const k of Object.keys(UNIT_TYPES)) {
+            const add = Math.floor((rc.units[k] || 0) * 0.3);
+            rc.units[k] -= add;
+            sendUnits[k] = (sendUnits[k] || 0) + add;
+          }
+        }
+        return sendUnits;
+      };
+
+      // Nếu mục tiêu là thành người chơi -> mở trận thủ thành thực sự (tôn trọng hòa ước & an toàn giai đoạn đầu 189–190)
+      if (dstCity.owner === "player_faction") {
+        if (this.state.year < 191 || this.state.activeBattle || Math.random() > 0.38) continue;
+        const sendUnits = assembleStrikeUnits(0.65);
         const aiChars = Object.values(this.state.characters).filter((c) => c.alive && c.appeared && c.faction === attackerFac.id);
         aiChars.sort((a, b) => b.lead + b.war - (a.lead + a.war));
         this.state.recentBattles.push({ fromId: srcCity.id, toId: dstCity.id, color: attackerFac.color, turn: turnNow });
+        if (rallySources.length > 0) {
+          this.addChronicle(
+            "war",
+            `🔥 ${attackerFac.name} hợp binh từ ${srcCity.name} và ${rallySources.map((r) => r.name).join(", ")} ồ ạt tiến đánh ${dstCity.name}!`
+          );
+        }
         this.createBattleInstance({
           mode: "defense",
           fromCityId: srcCity.id,
@@ -540,36 +598,39 @@ Object.assign(GameEngine, {
         break;
       }
 
-      // AI vs AI: mô phỏng trận chiến thực tế có chỉ số tướng, tổn thất & đổi chủ thành
+      // AI vs AI: mô phỏng trận chiến thực tế có hợp binh, chỉ số tướng, tổn thất & đổi chủ thành
       launched++;
       this.state.recentBattles.push({ fromId: srcCity.id, toId: dstCity.id, color: attackerFac.color, turn: turnNow });
       const atkGov = this.getChar(srcCity.governorId) || this.getChar(attackerFac.rulerId);
       const defGov = this.getChar(dstCity.governorId);
-      const atkLead = atkGov ? this.getEffectiveStats(atkGov).lead : 65;
-      const defLead = defGov ? this.getEffectiveStats(defGov).lead : 60;
+      const atkLead = atkGov ? this.getEffectiveStats(atkGov).lead : 68;
+      const defLead = defGov ? this.getEffectiveStats(defGov).lead : 62;
 
-      const atkForce = this.getTotalUnits(srcCity.units) * 0.62 * (0.85 + atkLead / 180);
+      const strikeUnits = assembleStrikeUnits(0.64);
+      const strikeTotal = this.getTotalUnits(strikeUnits);
+      const atkForce = strikeTotal * (0.86 + atkLead / 175);
       const defForce = (this.getTotalUnits(dstCity.units) + dstCity.defense * 1.35) * (0.85 + defLead / 180);
-      attackerFac.food = Math.max(0, attackerFac.food - 450);
+      attackerFac.food = Math.max(0, attackerFac.food - Math.round(350 + strikeTotal * 0.08));
 
-      if (atkForce * (0.9 + Math.random() * 0.25) >= defForce) {
+      if (atkForce * (0.9 + Math.random() * 0.26) >= defForce) {
         const oldOwner = dstCity.owner;
         for (const k of Object.keys(UNIT_TYPES)) {
-          const sent = Math.floor((srcCity.units[k] || 0) * 0.55);
-          srcCity.units[k] -= sent;
-          dstCity.units[k] = Math.max(100, Math.floor(sent * 0.72));
+          dstCity.units[k] = Math.max(80, Math.floor((strikeUnits[k] || 0) * 0.74));
         }
         dstCity.owner = attackerFac.id;
-        dstCity.defense = Math.max(150, Math.round(dstCity.maxDefense * 0.5));
+        dstCity.defense = Math.max(180, Math.round(dstCity.maxDefense * 0.55));
         dstCity.governorId = null;
         dstCity.viceGovernorId = null;
-        this.addChronicle("war", `Chiến báo chư hầu: Quân ${attackerFac.name} từ ${srcCity.name} đánh chiếm thành ${dstCity.name}!`);
-        this.checkFactionElimination(oldOwner);
+        const rallyTag = rallySources.length > 0 ? ` (hợp binh ${rallySources.length + 1} thành)` : "";
+        this.addChronicle("war", `Chiến báo chư hầu: Quân ${attackerFac.name} từ ${srcCity.name}${rallyTag} đánh chiếm thành ${dstCity.name}!`);
+        this.checkFactionElimination(oldOwner, attackerFac.id);
       } else {
-        // Công thành bất thành -> cả hai bên đều tổn thất quân lực
-        this.applyUnitCasualties(srcCity.units, Math.round(this.getTotalUnits(srcCity.units) * 0.22));
-        this.applyUnitCasualties(dstCity.units, Math.round(this.getTotalUnits(dstCity.units) * 0.18));
-        dstCity.defense = Math.max(120, dstCity.defense - 160);
+        // Công thành bất thành -> tàn quân rút về thành xuất phát, cả hai bên chịu tổn thất
+        for (const k of Object.keys(UNIT_TYPES)) {
+          srcCity.units[k] = (srcCity.units[k] || 0) + Math.floor((strikeUnits[k] || 0) * 0.65);
+        }
+        this.applyUnitCasualties(dstCity.units, Math.round(this.getTotalUnits(dstCity.units) * 0.22));
+        dstCity.defense = Math.max(120, dstCity.defense - 180);
       }
     }
   },

@@ -69,6 +69,9 @@ Object.assign(GameEngine, {
 
     if (action === "sworn") {
       if (charId === p.id) return { ok: false, msg: "Không thể tự kết nghĩa với chính mình." };
+      if (this.isFactionRuler(charId)) {
+        return { ok: false, msg: `${target.name} là Chủ một phương đang cát cứ, không thể kết nghĩa làm thuộc tướng!` };
+      }
       if (p.swornIds.includes(charId)) return { ok: false, msg: "Hai người đã là huynh đệ kết nghĩa." };
       if (p.spouses.includes(charId)) return { ok: false, msg: "Đây là phối ngẫu của ngài." };
       if (p.swornIds.length >= 3) return { ok: false, msg: "Tối đa kết nghĩa Kim Lan cùng 3 người tâm giao!" };
@@ -88,6 +91,12 @@ Object.assign(GameEngine, {
 
     if (action === "marry") {
       if (charId === p.id) return { ok: false, msg: "Không hợp lệ." };
+      if (this.isFactionRuler(charId)) {
+        return { ok: false, msg: `${target.name} là Chủ một phương, hãy dùng Thông Gia Ngoại Giao thay vì cầu hôn cá nhân!` };
+      }
+      if (target.faction && target.faction !== "player_faction" && target.faction !== "player_retinue") {
+        return { ok: false, msg: `${target.name} đang thuộc phe khác, không thể cầu hôn trực tiếp!` };
+      }
       if (p.gender === target.gender) return { ok: false, msg: "Cần khác giới tính để kết hôn sinh con nối dõi." };
       if (p.spouses.includes(charId)) return { ok: false, msg: "Đã nên duyên vợ chồng." };
       const maxSpouses = this.state.stage === "emperor" ? 6 : this.state.stage === "king" ? 4 : 2;
@@ -152,9 +161,16 @@ Object.assign(GameEngine, {
     if (this.getActiveGold() < 50) return { ok: false, msg: "Cần 50 Vàng để dò hỏi tin tức hào kiệt tại Tửu quán." };
     this.spendGold(50);
 
-    // Tìm tướng tại dã trong Châu hoặc sinh ra 1 kỳ tài địa phương mới nếu Châu đã vắng tướng
+    // Chỉ tìm tướng thực sự Tại Dã (chưa thuộc phe nào, không phải quân chủ phe khác)
     const freeInProv = Object.values(this.state.characters).filter(
-      (c) => c.id !== this.state.playerId && c.alive && c.appeared && c.faction === null && !c.isPrisonerOf && c.province === city.province
+      (c) =>
+        c.id !== this.state.playerId &&
+        c.alive &&
+        c.appeared &&
+        c.faction === null &&
+        !c.isPrisonerOf &&
+        !this.isFactionRuler(c.id) &&
+        c.province === city.province
     );
 
     if (freeInProv.length > 0) {
@@ -169,7 +185,7 @@ Object.assign(GameEngine, {
     } else {
       this.seedLocalOfficers(2);
       const newly = Object.values(this.state.characters).filter(
-        (c) => c.id !== this.state.playerId && c.alive && c.faction === null && !c.isPrisonerOf
+        (c) => c.id !== this.state.playerId && c.alive && c.faction === null && !c.isPrisonerOf && !this.isFactionRuler(c.id)
       );
       const found = newly[newly.length - 1];
       if (found) {
@@ -195,10 +211,10 @@ Object.assign(GameEngine, {
       return { ok: false, msg: `${target.name} đã ở dưới trướng của ngài.` };
     }
     if (this.isFactionRuler(target.id)) {
-      return { ok: false, msg: `${target.name} là Chủ một phương đang cát cứ, không thể chiêu mộ làm thuộc tướng!` };
+      return { ok: false, msg: `${target.name} là Chủ một phương không thể bị mua chuộc làm thuộc tướng — chỉ có thể quy hàng hoặc tử trận!` };
     }
     if (target.faction !== null) {
-      return { ok: false, msg: `${target.name} đang phục vụ phe khác. Hãy dùng Ly gián / Chiêu hàng ở tab Tướng Địch!` };
+      return { ok: false, msg: `${target.name} đã về phe khác nên không xuất hiện tại dã. Hãy dùng Ly gián / Chiêu hàng ở tab Tướng Phe Địch!` };
     }
 
     const goldCost = target.quality === "legendary" ? 260 : target.quality === "epic" ? 180 : 100;
@@ -261,7 +277,37 @@ Object.assign(GameEngine, {
       return { ok: false, msg: "Tù binh không hợp lệ." };
     }
 
+    const ruledFac = Object.values(this.state.factions).find((f) => f.alive && f.rulerId === target.id);
+
     if (decision === "recruit") {
+      // Nếu tù binh là Quân chủ của thế lực vẫn còn tồn tại -> KHÔNG bị mua chuộc cá nhân, chỉ có thể bức Toàn Phe Quy Hàng khi suy yếu!
+      if (ruledFac) {
+        const myCount = this.getPlayerCities().length;
+        const theirCities = Object.values(this.state.cities).filter((c) => c.owner === ruledFac.id);
+        if (theirCities.length <= 3 && myCount >= theirCities.length * 2) {
+          for (const c of theirCities) c.owner = "player_faction";
+          for (const ch of Object.values(this.state.characters)) {
+            if (ch.alive && ch.faction === ruledFac.id) {
+              ch.faction = "player_faction";
+              ch.loyalty = 80;
+            }
+          }
+          ruledFac.alive = false;
+          target.isPrisonerOf = null;
+          target.faction = "player_faction";
+          target.cityId = p.cityId;
+          target.loyalty = 80;
+          this.addPrestige(140);
+          this.addChronicle("world", `🏳️ ${target.name} thế cùng bị bắt, hạ lệnh toàn phe ${ruledFac.name} (${theirCities.length} thành) mở cổng quy hàng!`);
+          this.checkUnificationVictory();
+          return { ok: true, msg: `👑 ${target.name} chấp nhận dâng toàn bộ ${theirCities.length} thành trì của ${ruledFac.name} quy hàng!` };
+        }
+        return {
+          ok: false,
+          msg: `${target.name} là Chủ một phương không thể bị mua chuộc! Chỉ có thể bức toàn phe quy hàng (khi địch còn <= 3 thành và ta mạnh gấp đôi) hoặc xử trảm!`
+        };
+      }
+
       const pEff = this.getEffectiveStats(p);
       const chance = 45 + (pEff.cha - target.loyalty * 0.55) + this.getTechBonuses().recruitBonus * 100;
       if (Math.random() * 100 < chance || target.loyalty < 65) {
@@ -289,6 +335,9 @@ Object.assign(GameEngine, {
       target.alive = false;
       target.deathYear = this.state.year;
       target.deathCause = "Bị xử trảm sau khi sa cơ";
+      if (ruledFac) {
+        this.handleFactionSuccession(ruledFac, target.id);
+      }
       const looted = [];
       for (const slot of ["weapon", "horse", "book"]) {
         if (target.equipped[slot]) {
@@ -766,7 +815,7 @@ Object.assign(GameEngine, {
     });
   },
 
-  startCampaignBattle(fromCityId, targetCityId, commanderId, viceId = null, deployPct = 0.75) {
+  startCampaignBattle(fromCityId, targetCityId, commanderId, viceId = null, deploySpec = 0.75) {
     const fromCity = this.getCity(fromCityId);
     const targetCity = this.getCity(targetCityId);
     if (!fromCity || !targetCity) return { ok: false, msg: "Thành trì không hợp lệ." };
@@ -798,11 +847,33 @@ Object.assign(GameEngine, {
     if (totalAvail < 400) {
       return { ok: false, msg: `${fromCity.name} cần tối thiểu 400 quân (để giữ lại ít nhất 200 quân thủ thành và xuất chinh >= 200 quân)!` };
     }
-    const maxAllowedRatio = Math.min(deployPct, (totalAvail - 200) / totalAvail);
+
     const atkUnits = {};
-    for (const k of Object.keys(UNIT_TYPES)) {
-      atkUnits[k] = Math.floor((fromCity.units[k] || 0) * maxAllowedRatio);
+    if (deploySpec && typeof deploySpec === "object") {
+      for (const k of Object.keys(UNIT_TYPES)) {
+        const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
+        const req = Math.max(0, Math.floor(Number(deploySpec[k]) || 0));
+        atkUnits[k] = Math.min(avail, req);
+      }
+      const totalSendCustom = this.getTotalUnits(atkUnits);
+      if (totalSendCustom < 200) {
+        return { ok: false, msg: "Cần điều động tối thiểu 200 binh sĩ để xuất chinh!" };
+      }
+      if (totalAvail - totalSendCustom < 200) {
+        const maxSend = Math.max(0, totalAvail - 200);
+        return {
+          ok: false,
+          msg: `Phải giữ lại tối thiểu 200 quân thủ thành ${fromCity.name} (chỉ được xuất tối đa ${maxSend.toLocaleString("vi-VN")} quân)!`
+        };
+      }
+    } else {
+      const deployPct = Number(deploySpec) || 0.75;
+      const maxAllowedRatio = Math.min(deployPct, (totalAvail - 200) / totalAvail);
+      for (const k of Object.keys(UNIT_TYPES)) {
+        atkUnits[k] = Math.floor((fromCity.units[k] || 0) * maxAllowedRatio);
+      }
     }
+
     const totalSend = this.getTotalUnits(atkUnits);
     if (totalSend < 200) return { ok: false, msg: "Cần xuất chinh ít nhất 200 binh sĩ (vẫn để lại tối thiểu 200 quân thủ thành)." };
 

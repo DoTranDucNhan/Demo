@@ -2666,3 +2666,50 @@ input[type="text"]:focus,
   border-left: 4px solid #2dd4bf;
   color: #ccfbf1;
 }
+
+/* Tự chỉnh số binh xuất chinh theo từng binh chủng */
+.deploy-unit-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(16, 13, 10, 0.55);
+  border: 1px solid rgba(201, 162, 77, 0.25);
+  border-radius: 5px;
+}
+.deploy-unit-row {
+  display: grid;
+  grid-template-columns: minmax(145px, 1.15fr) 1fr 78px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.deploy-unit-name {
+  color: var(--text-warm);
+  white-space: nowrap;
+}
+.deploy-unit-name small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.deploy-unit-range {
+  width: 100%;
+  accent-color: #d4af37;
+  cursor: pointer;
+}
+.deploy-unit-num {
+  width: 78px;
+  padding: 3px 6px;
+  background: #14100d;
+  border: 1px solid rgba(201, 162, 77, 0.45);
+  border-radius: 4px;
+  color: #fde68a;
+  font-weight: 700;
+  font-size: 12px;
+  text-align: right;
+}
+.deploy-unit-num:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+

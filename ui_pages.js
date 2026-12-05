@@ -6,7 +6,9 @@ Object.assign(GameUI, {
     const st = GameEngine.state;
     const allAppeared = Object.values(st.characters).filter((c) => c.alive && c.appeared);
 
-    const freeList = allAppeared.filter((c) => c.id !== st.playerId && c.faction === null && !c.isPrisonerOf);
+    const freeList = allAppeared.filter(
+      (c) => c.id !== st.playerId && c.faction === null && !c.isPrisonerOf && !GameEngine.isFactionRuler(c.id)
+    );
     const prisonerList = allAppeared.filter((c) => c.isPrisonerOf === "player");
     const enemyList = allAppeared.filter(
       (c) => c.id !== st.playerId && c.faction && c.faction !== "player_faction" && c.faction !== "player_retinue" && !c.isPrisonerOf
@@ -212,6 +214,7 @@ Object.assign(GameUI, {
         c.appeared &&
         c.faction === null &&
         !c.isPrisonerOf &&
+        !GameEngine.isFactionRuler(c.id) &&
         c.province === curCity?.province
     );
 
@@ -219,7 +222,7 @@ Object.assign(GameUI, {
       <div class="ink-card" style="margin-bottom:14px">
         <h4>🍶 Tửu Lầu Anh Hùng Hội — Tìm Kiếm Hiền Tài Ẩn Dật</h4>
         <p style="margin:0;font-size:12.5px;color:var(--text-muted)">
-          Đãi rượu hỏi thăm bô lão địa phương để phát hiện các danh sĩ ở ẩn và tăng mạnh Thân mật giúp chiêu mộ / Kết nghĩa Kim Lan / Cầu hôn dễ dàng hơn.
+          Đãi rượu hỏi thăm bô lão địa phương để phát hiện các danh sĩ ở ẩn (chưa theo phe nào) và tăng mạnh Thân mật giúp chiêu mộ / Kết nghĩa Kim Lan dễ dàng hơn.
         </p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <select id="sel-tavern-city" class="ink-select" style="max-width:260px">
@@ -250,7 +253,7 @@ Object.assign(GameUI, {
     let footer = "";
     if (isOtherRuler && this.recruitSubTab !== "prisoner") {
       footer = `
-        <span class="badge-tag" style="color:#fcd34d;border-color:#d4af37;background:rgba(212,175,55,0.12)">👑 Quân Chủ Một Phương (Không thể làm thuộc tướng)</span>
+        <span class="badge-tag" style="color:#fcd34d;border-color:#d4af37;background:rgba(212,175,55,0.12)">👑 Quân Chủ Một Phương (Không bị mua chuộc)</span>
         <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
       `;
     } else if (this.recruitSubTab === "free" || this.recruitSubTab === "tavern") {
@@ -261,11 +264,17 @@ Object.assign(GameUI, {
         <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
       `;
     } else if (this.recruitSubTab === "prisoner") {
-      footer = `
-        <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🤝 Thuyết Phục Hàng</button>
-        <button type="button" class="btn-jade btn-xs" data-pris-act="release" data-char="${c.id}">🕊️ Thả Về (+30 Uy)</button>
-        <button type="button" class="btn-imperial btn-xs" data-pris-act="execute" data-char="${c.id}">⚔️ Chém Đoạt Bảo</button>
-      `;
+      footer = isOtherRuler
+        ? `
+          <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🏳️ Bức Toàn Phe Quy Hàng</button>
+          <button type="button" class="btn-imperial btn-xs" data-pris-act="execute" data-char="${c.id}">⚔️ Xử Trảm Đoạt Bảo</button>
+          <button type="button" class="btn-jade btn-xs" data-pris-act="release" data-char="${c.id}">🕊️ Thả Về (+30 Uy)</button>
+        `
+        : `
+          <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🤝 Cho Quy Hàng</button>
+          <button type="button" class="btn-jade btn-xs" data-pris-act="release" data-char="${c.id}">🕊️ Thả Về (+30 Uy)</button>
+          <button type="button" class="btn-imperial btn-xs" data-pris-act="execute" data-char="${c.id}">⚔️ Chém Đoạt Bảo</button>
+        `;
     } else if (this.recruitSubTab === "enemy") {
       footer = `
         <button type="button" class="btn-ink btn-xs" data-enemy-act="sow_discord" data-char="${c.id}">🗣️ Ly Gián (-150V)</button>
@@ -407,7 +416,7 @@ Object.assign(GameUI, {
           .join("")}
       </div>
 
-      <div class="cards-grid">
+      <div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
         <div class="ink-card">
           <h4>⚔️ Xuất Chinh Phạt Địch (Từ ${this.esc(fromCity.name)})</h4>
           ${
@@ -443,12 +452,30 @@ Object.assign(GameUI, {
               </div>
             </div>
             <div class="form-group">
-              <label>Tỷ lệ xuất quân từ ${this.esc(fromCity.name)} (bắt buộc giữ tối thiểu 200 quân thủ thành):</label>
-              <select id="sel-atk-pct" class="ink-select">
-                <option value="0.5">50% Quân đồn trú (Giữ nửa quân thủ thành)</option>
-                <option value="0.75" selected>75% Đại quân chủ lực</option>
-                <option value="0.9">90% Dốc toàn lực quyết chiến</option>
-              </select>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+                <label style="margin:0">Tự chỉnh số binh xuất chinh từ ${this.esc(fromCity.name)} (giữ tối thiểu 200 quân thủ thành):</label>
+                <div style="display:flex;gap:5px;flex-wrap:wrap">
+                  <button type="button" class="btn-gold btn-xs" data-deploy-preset="max">⚡ Tối đa (giữ 200)</button>
+                  <button type="button" class="btn-ink btn-xs" data-deploy-preset="half">⚖️ Chia đôi</button>
+                  <button type="button" class="btn-ink btn-xs" data-deploy-preset="zero">🔄 Đặt về 0</button>
+                </div>
+              </div>
+              <div class="deploy-unit-grid">
+                ${Object.values(UNIT_TYPES)
+                  .map((ut) => {
+                    const avail = Math.max(0, Math.floor(fromCity.units[ut.id] || 0));
+                    const initRatio = fromTotalTroops > 200 ? Math.min(0.75, (fromTotalTroops - 200) / fromTotalTroops) : 0;
+                    const initVal = Math.floor(avail * initRatio);
+                    return `
+                      <div class="deploy-unit-row">
+                        <span class="deploy-unit-name">${ut.icon} ${ut.name} <small>(có ${avail.toLocaleString("vi-VN")})</small></span>
+                        <input type="range" class="deploy-unit-range" id="rng-deploy-${ut.id}" data-unit="${ut.id}" min="0" max="${avail}" step="10" value="${initVal}" ${avail === 0 ? "disabled" : ""} />
+                        <input type="number" class="deploy-unit-num" id="inp-deploy-${ut.id}" data-unit="${ut.id}" min="0" max="${avail}" step="10" value="${initVal}" ${avail === 0 ? "disabled" : ""} />
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
             </div>
             <div id="mil-campaign-forecast" class="ink-card" style="background:rgba(0,0,0,0.22);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
             <button type="button" id="btn-launch-campaign" class="btn-imperial">🥁 Nổi Trống Xuất Chinh!</button>
@@ -472,11 +499,31 @@ Object.assign(GameUI, {
       </div>
     `;
 
+    const readDeployUnits = () => {
+      const units = {};
+      for (const k of Object.keys(UNIT_TYPES)) {
+        const inp = container.querySelector(`#inp-deploy-${k}`);
+        const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
+        units[k] = Math.max(0, Math.min(avail, Math.floor(Number(inp?.value) || 0)));
+      }
+      return units;
+    };
+
+    const setDeployUnits = (unitsMap) => {
+      for (const k of Object.keys(UNIT_TYPES)) {
+        const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
+        const val = Math.max(0, Math.min(avail, Math.floor(unitsMap[k] || 0)));
+        const inp = container.querySelector(`#inp-deploy-${k}`);
+        const rng = container.querySelector(`#rng-deploy-${k}`);
+        if (inp) inp.value = String(val);
+        if (rng) rng.value = String(val);
+      }
+    };
+
     const updateForecast = () => {
       const box = container.querySelector("#mil-campaign-forecast");
       if (!box) return;
       const targetId = container.querySelector("#sel-atk-target")?.value;
-      const pct = Number(container.querySelector("#sel-atk-pct")?.value || 0.75);
       const entry = enemyTargets.find((t) => t.city.id === targetId);
       if (!entry) {
         box.innerHTML = "";
@@ -484,16 +531,17 @@ Object.assign(GameUI, {
       }
       const ec = entry.city;
       const hops = entry.hops;
-      const maxDeploy = Math.max(0, fromTotalTroops - 200);
-      const sentTroops = Math.min(Math.floor(fromTotalTroops * pct), maxDeploy);
+      const deployUnits = readDeployUnits();
+      const sentTroops = GameEngine.getTotalUnits(deployUnits);
       const keptTroops = Math.max(0, fromTotalTroops - sentTroops);
       const enemyTroops = GameEngine.getTotalUnits(ec.units);
       const isWinter = st.month >= 11 || st.month <= 1;
-      const foodCost = Math.round((80 + sentTroops * 0.25) * hops * (isWinter ? 2 : 1));
+      const foodCost = GameEngine.calculateMarchFoodCost(Math.max(0, sentTroops), hops);
       const routeNames = entry.path.map((cid) => GameEngine.getCity(cid)?.name || cid).join(" → ");
       const activeFood = GameEngine.getActiveFood();
       const alerts = [];
-      if (fromTotalTroops < 500 || sentTroops < 300) alerts.push("⚠️ Cần tối thiểu 500 quân tại thành (xuất >= 300, giữ >= 200).");
+      if (sentTroops < 200) alerts.push("⚠️ Cần tự chọn xuất kích tối thiểu 200 quân.");
+      if (keptTroops < 200) alerts.push(`⚠️ Phải giữ lại tối thiểu 200 quân thủ thành ${fromCity.name} (hiện giữ ${keptTroops}).`);
       if (activeFood < foodCost) alerts.push(`⚠️ Thiếu lương thảo (cần ${foodCost.toLocaleString("vi-VN")}, hiện có ${activeFood.toLocaleString("vi-VN")}).`);
       if (ec.isPass) alerts.push("🏰 Quan ải kiên cố: phòng thủ rất mạnh, nên mang theo 🛞 Xe Công Thành.");
       if (ec.isNaval) alerts.push("⛵ Vùng sông nước: ⛵ Thủy Quân được nhân x1.45 chiến lực.");
@@ -503,8 +551,8 @@ Object.assign(GameUI, {
         <div style="font-weight:700;color:var(--border-gold);margin-bottom:4px">📋 Dự Báo Chiến Dịch (${hops} chặng tiếp tế)</div>
         <div style="color:var(--text-muted);margin-bottom:4px">Tuyến hành quân: <strong style="color:var(--text-primary)">${this.esc(routeNames)}</strong></div>
         <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px">
-          <span>⚔️ Xuất kích: <strong style="color:#86efac">${sentTroops.toLocaleString("vi-VN")}</strong></span>
-          <span>🛡️ Giữ thành: <strong>${keptTroops.toLocaleString("vi-VN")}</strong></span>
+          <span>⚔️ Xuất kích: <strong style="color:${sentTroops >= 200 ? "#86efac" : "#f87171"}">${sentTroops.toLocaleString("vi-VN")}</strong></span>
+          <span>🛡️ Giữ thành: <strong style="color:${keptTroops >= 200 ? "var(--text-primary)" : "#f87171"}">${keptTroops.toLocaleString("vi-VN")}</strong></span>
           <span>🏯 Quân địch: <strong style="color:#fca5a5">${enemyTroops.toLocaleString("vi-VN")}</strong> (Tường Lv.${ec.buildings?.wall || 1})</span>
           <span>🌾 Lương cần: <strong style="color:${activeFood >= foodCost ? "#fcd34d" : "#f87171"}">${foodCost.toLocaleString("vi-VN")}</strong></span>
         </div>
@@ -525,10 +573,49 @@ Object.assign(GameUI, {
         updateForecast();
       });
     }
-    const selPct = container.querySelector("#sel-atk-pct");
-    if (selPct) {
-      selPct.addEventListener("change", updateForecast);
-    }
+
+    // Đồng bộ thanh trượt <-> ô nhập số cho 5 binh chủng
+    container.querySelectorAll(".deploy-unit-range").forEach((rng) => {
+      rng.addEventListener("input", () => {
+        const u = rng.dataset.unit;
+        const inp = container.querySelector(`#inp-deploy-${u}`);
+        if (inp) inp.value = rng.value;
+        updateForecast();
+      });
+    });
+    container.querySelectorAll(".deploy-unit-num").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const u = inp.dataset.unit;
+        const avail = Math.max(0, Math.floor(fromCity.units[u] || 0));
+        const clamped = Math.max(0, Math.min(avail, Math.floor(Number(inp.value) || 0)));
+        const rng = container.querySelector(`#rng-deploy-${u}`);
+        if (rng) rng.value = String(clamped);
+        updateForecast();
+      });
+    });
+    container.querySelectorAll("[data-deploy-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.deployPreset;
+        const next = {};
+        if (mode === "zero") {
+          for (const k of Object.keys(UNIT_TYPES)) next[k] = 0;
+        } else if (mode === "half") {
+          const ratio = fromTotalTroops > 200 ? Math.min(0.5, (fromTotalTroops - 200) / fromTotalTroops) : 0;
+          for (const k of Object.keys(UNIT_TYPES)) next[k] = Math.floor((fromCity.units[k] || 0) * ratio);
+        } else if (mode === "max") {
+          // Lấy tối đa nhưng vẫn giữ đúng 200 quân thủ thành
+          let keepLeft = 200;
+          for (const k of Object.keys(UNIT_TYPES)) {
+            const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
+            const keepHere = Math.min(avail, keepLeft);
+            keepLeft -= keepHere;
+            next[k] = avail - keepHere;
+          }
+        }
+        setDeployUnits(next);
+        updateForecast();
+      });
+    });
 
     container.querySelectorAll("[data-rec-unit]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -545,9 +632,9 @@ Object.assign(GameUI, {
         const targetId = container.querySelector("#sel-atk-target")?.value;
         const cmdId = container.querySelector("#sel-atk-cmd")?.value;
         const viceId = container.querySelector("#sel-atk-vice")?.value || null;
-        const pct = Number(container.querySelector("#sel-atk-pct")?.value || 0.75);
+        const customUnits = readDeployUnits();
         if (!targetId) return this.toast("Không có mục tiêu lân cận hợp lệ.", "crimson");
-        const r = GameEngine.startCampaignBattle(fromCity.id, targetId, cmdId, viceId, pct);
+        const r = GameEngine.startCampaignBattle(fromCity.id, targetId, cmdId, viceId, customUnits);
         if (!r.ok) return this.toast(r.msg, "crimson");
         SoundEngine.playWarDrum();
         this.refreshAll();
