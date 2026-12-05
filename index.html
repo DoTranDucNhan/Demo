@@ -205,8 +205,11 @@
           </svg>
         </div>
 
-        <!-- Phải: Nút hệ thống mạ đồng cổ -->
+        <!-- Phải: Nút Admin Sandbox & Hệ thống mạ đồng cổ -->
         <div class="hud-sys-btns">
+          <button type="button" id="btn-open-sandbox" class="sandbox-hud-btn" title="Menu Admin / Sandbox Thiên Thư (Phím tắt: F2)">
+            ⚡ ADMIN
+          </button>
           <button type="button" id="btn-quick-save" class="icon-btn" title="Lưu nhanh (LocalStorage)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 2v5h8V5H7zm5 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
           </button>
@@ -544,13 +547,30 @@
     </div>
   </div>
 
+  <!-- 6. Modal Admin / Sandbox (Thiên Thư Thần Quyền) -->
+  <div id="sandbox-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sandbox-modal-title">
+    <div class="modal-window modal-xl sandbox-window">
+      <div class="modal-header sandbox-header-bar">
+        <div class="sandbox-title-wrap">
+          <span class="sandbox-seal">THẦN</span>
+          <div>
+            <h3 id="sandbox-modal-title">⚡ THIÊN THƯ THẦN QUYỀN — MENU ADMIN &amp; SANDBOX</h3>
+            <small class="sandbox-sub-note">Chỉnh sửa tự do Tài nguyên, 144 Thành trì, 105+ Danh tướng, Thời gian &amp; Chế độ Bất tử (Phím tắt: F2)</small>
+          </div>
+        </div>
+        <button type="button" class="modal-close" data-close="sandbox-modal">✕</button>
+      </div>
+      <div id="sandbox-modal-body" class="modal-body sandbox-body"></div>
+    </div>
+  </div>
+
   <!-- Input ẩn dùng để nhập file Save JSON -->
   <input type="file" id="inp-import-json" accept=".json,application/json" class="hidden" />
 
   <!-- Khối thông báo Toast cổ phong -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Nạp tuần tự các phân hệ Dữ liệu -> Engine -> Giao diện -->
+  <!-- Nạp tuần tự các phân hệ Dữ liệu -> Engine -> Giao diện -> Sandbox -->
   <script src="data_map.js"></script>
   <script src="data_generals.js"></script>
   <script src="data_generals_2.js"></script>
@@ -564,5 +584,6 @@
   <script src="ui_core.js"></script>
   <script src="ui_pages.js"></script>
   <script src="ui_modals.js"></script>
+  <script src="ui_sandbox.js"></script>
 </body>
 </html>
