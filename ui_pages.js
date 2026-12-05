@@ -665,9 +665,12 @@ Object.assign(GameUI, {
           : ""
       }
 
-      <h3 class="panel-heading" style="margin-bottom:10px"><span>📜</span> Viện Quốc Sách & Cây Khoa Kỹ (Điểm hiện có: ${st.resources.techPoints})</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 class="panel-heading" style="margin:0;border:none"><span>📜</span> Tóm Lược Quốc Sách Khoa Kỹ (Điểm hiện có: ${st.resources.techPoints})</h3>
+        <button type="button" class="btn-wood-plaque btn-sm" data-nav="tech">Mở Toàn Bộ Cây Khoa Kỹ ▶</button>
+      </div>
       <div class="cards-grid">
-        ${TECH_TREE_DATA.map((t) => {
+        ${TECH_TREE_DATA.slice(0, 6).map((t) => {
           const unlocked = st.unlockedTechs.includes(t.id);
           const canUnlock = !unlocked && (!t.req || st.unlockedTechs.includes(t.req));
           return `
@@ -738,9 +741,71 @@ Object.assign(GameUI, {
         this.refreshAll();
       });
     });
-  }
+  },
 
-  /* ==========================================================================
-     MODALS: 1. HỒ SƠ NHÂN VẬT CHI TIẾT
-     ========================================================================== */
+  /* ---------------- SUBPAGE 7: KHOA KỸ QUỐC GIA (4 NHÁNH x 4 CẤP) ---------------- */
+  renderTechPage(container) {
+    const st = GameEngine.state;
+    const branches = ["Nông Nghiệp", "Thương Mại", "Quân Sự", "Nội Chính"];
+    const bonus = GameEngine.getTechBonuses();
+
+    container.innerHTML = `
+      <div class="ink-card" style="margin-bottom:16px;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center">
+        <div>
+          <h4 style="color:var(--border-gold);margin-bottom:4px">🛠 Viện Nghiên Cứu Quốc Sách — Điểm Khoa Kỹ Hiện Có: <span style="color:#fde047">${st.resources.techPoints}</span></h4>
+          <div style="font-size:12px;color:var(--text-muted)">Xây nâng cấp <strong>Học Viện</strong> tại các thành trì và bổ nhiệm Thái thú Trí tuệ cao để gia tăng điểm Khoa kỹ mỗi tháng.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px">
+          <span class="stat-chip">🌾 Lương +${Math.round(bonus.foodRate * 100)}%</span>
+          <span class="stat-chip">🪙 Thuế +${Math.round(bonus.goldRate * 100)}%</span>
+          <span class="stat-chip">⚔️ Công +${Math.round(bonus.atkBonus * 100)}%</span>
+          <span class="stat-chip">🛡️ Thủ +${Math.round(bonus.defBonus * 100)}%</span>
+        </div>
+      </div>
+
+      ${branches
+        .map((br) => {
+          const items = TECH_TREE_DATA.filter((t) => t.branch === br);
+          return `
+            <div style="margin-bottom:16px">
+              <h3 class="panel-heading" style="margin-bottom:10px"><span>✦</span> Nhánh ${br}</h3>
+              <div class="cards-grid">
+                ${items
+                  .map((t) => {
+                    const unlocked = st.unlockedTechs.includes(t.id);
+                    const reqName = t.req ? TECH_TREE_DATA.find((x) => x.id === t.req)?.name : null;
+                    const canUnlock = !unlocked && (!t.req || st.unlockedTechs.includes(t.req));
+                    return `
+                      <div class="ink-card" style="${unlocked ? "border-color:#2dd4bf;background:rgba(15,118,110,0.12)" : ""}">
+                        <div style="display:flex;justify-content:space-between;align-items:center">
+                          <strong style="color:var(--border-gold);font-size:14px">${t.name}</strong>
+                          ${unlocked ? `<span class="origin-badge jade">Đã Nghiên Cứu ✓</span>` : `<span class="origin-badge gold">${t.cost} Điểm</span>`}
+                        </div>
+                        <p style="margin:0;font-size:12px;color:var(--text-warm)">${t.desc}</p>
+                        ${reqName && !unlocked ? `<small style="color:var(--text-dim)">Yêu cầu trước: ${reqName}</small>` : ""}
+                        ${
+                          !unlocked
+                            ? `<button type="button" class="btn-wood-plaque btn-sm" data-tech="${t.id}" ${canUnlock ? "" : "disabled"}>🔬 Ban Hành Quốc Sách</button>`
+                            : ""
+                        }
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
+    `;
+
+    container.querySelectorAll("[data-tech]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.researchTech(btn.dataset.tech);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+  }
 });

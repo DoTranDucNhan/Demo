@@ -204,6 +204,85 @@ const GameUI = {
     }
   },
 
+  estimateMonthlyNet() {
+    const st = GameEngine.state;
+    if (!st) return { netGold: 0, netFood: 0, capTroops: 200 };
+    if (st.playerFactionId !== "player_faction") {
+      const wage = st.stage === "vassal" ? (st.vassalRank === "Thái Thú" ? 90 : st.vassalRank === "Hiệu Úy" ? 55 : 35) : 0;
+      const foodWage = st.stage === "vassal" ? 30 : 0;
+      return { netGold: wage, netFood: foodWage, capTroops: 800 };
+    }
+
+    const season = GameEngine.getSeason();
+    const playerTech = GameEngine.getTechBonuses();
+    const myCities = GameEngine.getPlayerCities();
+    let netGold = 0;
+    let netFood = 0;
+    let capTroops = 0;
+
+    for (const c of myCities) {
+      const gov = GameEngine.getChar(c.governorId);
+      const govEff = gov ? GameEngine.getEffectiveStats(gov) : { pol: 58 };
+      const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
+      const popFactor = c.population / 75000;
+      const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
+
+      const goldGain = Math.round((42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + govEff.pol / 220) * (1 + playerTech.goldRate));
+      const foodGain = Math.round((95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + govEff.pol / 220) * (1 + playerTech.foodRate));
+
+      let upkeep = 0;
+      for (const [uk, cnt] of Object.entries(c.units)) {
+        upkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
+      }
+      netGold += goldGain;
+      netFood += foodGain - Math.round(upkeep);
+      capTroops += 3500 + (4 - c.tier) * 2500 + (c.buildings.barracks || 1) * 1800;
+    }
+    return { netGold, netFood, capTroops };
+  },
+
+  renderCityCastleSVG(city) {
+    const roofMain = city.tier === 1 ? "#c2780c" : city.tier === 2 ? "#475569" : city.isPass ? "#7c2d12" : "#57534e";
+    const roofTrim = city.tier === 1 ? "#fde047" : "#c8a45d";
+    const hallFill = city.tier === 1 ? "#991b1b" : "#7f1d1d";
+    return `
+      <svg class="castle-showcase-svg" viewBox="0 0 220 116" aria-hidden="true">
+        <defs>
+          <radialGradient id="castleGlow" cx="50%" cy="62%" r="52%">
+            <stop offset="0%" stop-color="#eab308" stop-opacity="${city.tier === 1 ? "0.35" : "0.18"}"/>
+            <stop offset="100%" stop-color="#eab308" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="110" cy="84" rx="88" ry="26" fill="url(#castleGlow)"/>
+        <ellipse cx="110" cy="88" rx="76" ry="20" fill="rgba(12, 10, 8, 0.55)"/>
+        <!-- Nền cỏ đồi -->
+        <polygon points="110,44 184,74 110,104 36,74" fill="#4f563b" stroke="#2d3122" stroke-width="1.5"/>
+        <!-- Tường thành đá hậu -->
+        <polygon points="110,36 174,64 110,92 46,64" fill="#6b5e4f" stroke="#292118" stroke-width="1.5"/>
+        <!-- Tường đá bên trái -->
+        <polygon points="46,64 110,92 110,107 46,79" fill="#9c8d79" stroke="#292118" stroke-width="1.5"/>
+        <!-- Tường đá bên phải -->
+        <polygon points="174,64 110,92 110,107 174,79" fill="#756756" stroke="#292118" stroke-width="1.5"/>
+        <!-- Răng cưa tường thành -->
+        <path d="M52 67 l8 3.5 v-4 l8 3.5 v4 l8 3.5 v-4 l8 3.5 v4 l8 3.5 v-4 l8 3.5" stroke="#dfd3bd" stroke-width="1.4" fill="none" opacity="0.65"/>
+        <!-- Cổng vòm thành -->
+        <path d="M72 91 v-8 a6 6 0 0 1 12 0 v8 z" fill="#181310" stroke="#c8a45d" stroke-width="1"/>
+        <!-- Điện chính giữa thành -->
+        <rect x="84" y="38" width="52" height="27" fill="${hallFill}" stroke="#292118" stroke-width="1.5"/>
+        <line x1="97" y1="38" x2="97" y2="65" stroke="#c8a45d" stroke-width="1.2"/>
+        <line x1="110" y1="38" x2="110" y2="65" stroke="#c8a45d" stroke-width="1.2"/>
+        <line x1="123" y1="38" x2="123" y2="65" stroke="#c8a45d" stroke-width="1.2"/>
+        <!-- Mái hiên tầng 1 -->
+        <path d="M70 43 Q110 22 150 43 L142 47 Q110 30 78 47 Z" fill="${roofMain}" stroke="${roofTrim}" stroke-width="1.4"/>
+        <!-- Lầu thượng tầng 2 -->
+        <rect x="92" y="24" width="36" height="14" fill="${hallFill}" stroke="#292118" stroke-width="1.3"/>
+        <path d="M80 27 Q110 8 140 27 L133 31 Q110 15 87 31 Z" fill="${roofMain}" stroke="${roofTrim}" stroke-width="1.5"/>
+        <!-- Đỉnh bảo tháp mạ vàng -->
+        <circle cx="110" cy="14" r="3" fill="#fde047"/>
+      </svg>
+    `;
+  },
+
   renderHUD() {
     const st = GameEngine.state;
     const p = GameEngine.getPlayer();
@@ -219,6 +298,8 @@ const GameUI = {
     document.getElementById("hud-ruler-age").textContent = `${GameEngine.getAge(p)} tuổi`;
 
     const myCities = GameEngine.getPlayerCities();
+    const myProvs = GameEngine.getControlledProvinces("player_faction");
+    const totalCitiesCount = Object.keys(st.cities).length;
     const isLord = st.playerFactionId === "player_faction";
     const facName = isLord
       ? `${st.factions.player_faction.name} (${myCities.length} thành)`
@@ -227,28 +308,58 @@ const GameUI = {
         : "Tự Do Lãng Khách";
     document.getElementById("hud-faction-label").textContent = facName;
 
-    document.getElementById("lbl-gold-type").textContent = isLord ? "Quốc Khố" : "Ngân Lượng";
-    document.getElementById("hud-gold").textContent = GameEngine.getActiveGold().toLocaleString("vi-VN");
-    document.getElementById("hud-food").textContent = GameEngine.getActiveFood().toLocaleString("vi-VN");
+    // Dòng tước vị dưới biển hiệu rồng TAM QUỐC ĐẾ VƯƠNG (giống hệt ảnh mẫu)
+    const progEl = document.getElementById("hud-imperial-progress");
+    if (progEl) {
+      if (st.stage === "emperor") {
+        progEl.textContent = `Hoàng Đế ${st.factions.player_faction.name} (Thống nhất: ${myCities.length}/${totalCitiesCount} Thành • ${myProvs.length}/13 Châu)`;
+      } else if (st.stage === "king") {
+        progEl.textContent = `Tước vị: ${st.factions.player_faction.imperialTitle} (Xưng Đế: ${myCities.length}/${Math.ceil(totalCitiesCount * 0.6)} Thành • ${myProvs.length}/13 Châu)`;
+      } else if (isLord) {
+        progEl.textContent = `Tước vị: Chư Hầu — ${p.courtTitle || "Thái Thú"} (Xưng Vương: ${myProvs.length}/3 Châu • ${myCities.length}/22 Thành)`;
+      } else if (st.stage === "vassal") {
+        progEl.textContent = `Tước vị: ${st.vassalRank} dưới trướng ${st.factions[st.playerFactionId]?.name || ""} (Công trạng: ${st.vassalMerit}/520)`;
+      } else {
+        progEl.textContent = `Tước vị: ${p.courtTitle || "Bạch Y Du Hiệp"} (Khởi nghiệp từ tay trắng • 13 Châu Trung Nguyên)`;
+      }
+    }
+
+    const est = this.estimateMonthlyNet();
+    document.getElementById("lbl-gold-type").textContent = "VÀNG:";
+    document.getElementById("hud-gold").textContent = GameEngine.getActiveGold().toLocaleString("en-US");
+    const goldRateEl = document.getElementById("hud-gold-rate");
+    if (goldRateEl) {
+      goldRateEl.textContent = `(${est.netGold >= 0 ? "+" : ""}${est.netGold.toLocaleString("en-US")}/tháng)`;
+      goldRateEl.className = `res-delta ${est.netGold >= 0 ? "pos" : "neg"}`;
+    }
+
+    document.getElementById("hud-food").textContent = GameEngine.getActiveFood().toLocaleString("en-US");
+    const foodRateEl = document.getElementById("hud-food-rate");
+    if (foodRateEl) {
+      foodRateEl.textContent = `(${est.netFood >= 0 ? "+" : ""}${est.netFood.toLocaleString("en-US")}/tháng)`;
+      foodRateEl.className = `res-delta ${est.netFood >= 0 ? "pos" : "neg"}`;
+    }
 
     const totalArmy = isLord
       ? myCities.reduce((sum, c) => sum + GameEngine.getTotalUnits(c.units), 0)
       : GameEngine.getTotalUnits(st.resources.personalUnits);
-    document.getElementById("lbl-troop-type").textContent = isLord ? "Quân Số" : "Thân Binh";
-    document.getElementById("hud-troops").textContent = totalArmy.toLocaleString("vi-VN");
+    document.getElementById("lbl-troop-type").textContent = isLord ? "QUÂN SỐ:" : "THÂN BINH:";
+    document.getElementById("hud-troops").textContent = isLord
+      ? `${totalArmy.toLocaleString("en-US")} / ${est.capTroops.toLocaleString("en-US")}`
+      : totalArmy.toLocaleString("en-US");
 
     const avgOrder =
       myCities.length > 0
         ? Math.round(myCities.reduce((s, c) => s + c.publicOrder, 0) / myCities.length)
         : st.cities[st.playerLoc]?.publicOrder || 70;
-    document.getElementById("hud-order").textContent = `${avgOrder}/100`;
-    document.getElementById("hud-prestige").textContent = st.resources.prestige.toLocaleString("vi-VN");
-    document.getElementById("hud-tech").textContent = st.resources.techPoints.toLocaleString("vi-VN");
+    document.getElementById("hud-order").textContent = `${avgOrder}%`;
+    document.getElementById("hud-prestige").textContent = st.resources.prestige.toLocaleString("en-US");
+    document.getElementById("hud-tech").textContent = st.resources.techPoints.toLocaleString("en-US");
 
     const season = GameEngine.getSeason();
-    const eraPrefix = isLord && st.stage === "emperor" ? `${st.factions.player_faction.eraName} • ` : "";
-    document.getElementById("hud-date-text").textContent = `${eraPrefix}Năm ${st.year} • Tháng ${st.month}`;
-    document.getElementById("hud-season-text").textContent = `${season.icon} ${season.name} (${season.note})`;
+    const eraPrefix = isLord && st.stage === "emperor" ? `${st.factions.player_faction.eraName.toUpperCase()} • ` : "";
+    document.getElementById("hud-date-text").textContent = `${eraPrefix}NĂM ${st.year} • THÁNG ${st.month} (${season.name.toUpperCase()})`;
+    document.getElementById("hud-season-text").textContent = `${season.icon} ${season.note}`;
 
     // Badges thông báo trên Sidebar
     const prisonersCount = Object.values(st.characters).filter((c) => c.alive && c.isPrisonerOf === "player").length;
@@ -282,27 +393,25 @@ const GameUI = {
     const stTitle = document.getElementById("sidebar-stage-title");
     const stDesc = document.getElementById("sidebar-stage-desc");
     if (st.stage === "wanderer") {
-      stTitle.textContent = "Giai đoạn 1: Bạch Y Lãng Khách";
-      stDesc.textContent = `Còn ${st.monthlyActionsLeft} lượt việc tháng này. Làm nhiệm vụ, buôn hàng chênh giá, kết giao tướng hoặc chiêu nghĩa quân dựng cờ!`;
+      stTitle.textContent = "Bạch Y Du Hiệp";
+      stDesc.textContent = `Còn ${st.monthlyActionsLeft}/4 lượt tháng này.`;
     } else if (st.stage === "vassal") {
-      stTitle.textContent = `Giai đoạn 1B: ${st.vassalRank} (${st.vassalMerit} công)`;
-      stDesc.textContent = st.governedCityId
-        ? "Ngài đã nắm ấn Thái thú! Có thể tiếp tục phò chúa hoặc Tạo Phản Cát Cứ lập phe riêng!"
-        : "Lập công trạng đạt 520 điểm để được Chúa công phong làm Thái Thú một thành!";
+      stTitle.textContent = `${st.vassalRank} (${st.vassalMerit} công)`;
+      stDesc.textContent = st.governedCityId ? "Có thể Tạo phản lập phe!" : "Đạt 520 công lên Thái Thú.";
     } else if (st.stage === "warlord") {
       const provs = GameEngine.getControlledProvinces("player_faction").length;
-      stTitle.textContent = "Giai đoạn 2: Chư Hầu Cát Cứ";
-      stDesc.textContent = `Đang kiểm soát ${GameEngine.getPlayerCities().length} thành (${provs}/3 Châu trọn vẹn để Xưng Vương).`;
+      stTitle.textContent = "Chư Hầu Cát Cứ";
+      stDesc.textContent = `Giữ ${GameEngine.getPlayerCities().length} thành (${provs}/3 Châu).`;
     } else if (st.stage === "king") {
-      stTitle.textContent = `Giai đoạn 3A: ${st.factions.player_faction?.imperialTitle}`;
-      stDesc.textContent = "Chiếm Lạc Dương/Trường An + Ngọc Tỷ Truyền Quốc (hoặc >= 60% bản đồ) để Xưng Hoàng Đế!";
+      stTitle.textContent = st.factions.player_faction?.imperialTitle || "Quốc Vương";
+      stDesc.textContent = "Đoạt Kinh Đô + Ngọc Tỷ để Xưng Đế.";
     } else {
-      stTitle.textContent = "Giai đoạn 3B: Cửu Ngũ Chí Tôn";
-      stDesc.textContent = `Đã nắm ${GameEngine.getPlayerCities().length}/${Object.keys(st.cities).length} thành trì 13 Châu!`;
+      stTitle.textContent = "Hoàng Đế";
+      stDesc.textContent = `Thống lĩnh ${GameEngine.getPlayerCities().length}/${Object.keys(st.cities).length} thành!`;
     }
   },
 
-  /* ---------------- BẢNG BÊN PHẢI: CHI TIẾT THÀNH TRÌ & SỬ KÝ ---------------- */
+  /* ---------------- BẢNG BÊN PHẢI: KHUNG THÀNH TRÌ ĐẾ VƯƠNG & CUỘN GIẤY SỬ KÝ ---------------- */
   renderCityInspector() {
     const host = document.getElementById("city-inspector-content");
     const city = GameEngine.getCity(MapRenderer.selectedCityId);
@@ -311,104 +420,93 @@ const GameUI = {
     const fac = GameEngine.state.factions[city.owner];
     const prov = GameEngine.getProvinceMeta(city.province);
     const gov = GameEngine.getChar(city.governorId);
-    const tierLbl =
+    const wallLv = city.buildings.wall || 1;
+    const tierBadge =
       city.tier === 1
-        ? "Hoàng Thành Cấp 1"
+        ? `(Hoàng Thành • Tường Cấp ${wallLv})`
         : city.tier === 2
-          ? "Châu Phủ Cấp 2"
-          : city.tier === 3
-            ? "Quận Thành Cấp 3"
-            : city.isPass
-              ? "Quan Ải Cấp 4"
-              : "Huyện Thành Cấp 4";
+          ? `(Châu Phủ • Tường Cấp ${wallLv})`
+          : city.isPass
+            ? `(Quan Ải • Tường Cấp ${wallLv})`
+            : `(Cấp ${5 - city.tier} • ${prov.name})`;
 
+    const taxLabel = city.taxRate === "high" ? "Cao (22%)" : city.taxRate === "low" ? "Thấp (10%)" : "Vừa (15%)";
     const isMine = GameEngine.canManageCity(city.id);
     const canSee = isMine || city.scoutedUntil >= GameEngine.getTurnIndex() || GameEngine.state.stage === "wanderer";
     const totalTroops = GameEngine.getTotalUnits(city.units);
     const isHere = GameEngine.state.playerLoc === city.id;
 
     let actionBtns = "";
-    if (GameEngine.state.stage === "wanderer" || GameEngine.state.stage === "vassal") {
+    if (isMine) {
+      actionBtns = `
+        <button type="button" class="btn-wood-plaque" data-act="goto-gov" data-city="${city.id}">Nâng cấp</button>
+        <button type="button" class="btn-wood-plaque" data-act="goto-mil" data-city="${city.id}">Tuyển binh</button>
+      `;
+    } else if (GameEngine.state.stage === "wanderer" || GameEngine.state.stage === "vassal") {
       if (!isHere) {
-        actionBtns += `<button type="button" class="btn-jade btn-sm" data-act="travel" data-city="${city.id}">🐎 Hành Tẩu Tới Đây</button>`;
+        actionBtns += `<button type="button" class="btn-wood-plaque" data-act="travel" data-city="${city.id}">Hành tẩu tới đây</button>`;
       } else {
         actionBtns += `
-          <button type="button" class="btn-gold btn-sm" data-act="open-quests">📋 Quan Phủ Nhiệm Vụ</button>
-          <button type="button" class="btn-jade btn-sm" data-act="open-market">⚖️ Chợ Buôn 13 Châu</button>
-          <button type="button" class="btn-ink btn-sm" data-act="tavern-visit">🍶 Vào Tửu Quán</button>
+          <button type="button" class="btn-wood-plaque" data-act="open-quests">Quan phủ</button>
+          <button type="button" class="btn-wood-plaque" data-act="open-market">Chợ buôn</button>
         `;
       }
       if (GameEngine.state.stage === "wanderer") {
         if (city.owner !== "han_trieu") {
-          actionBtns += `<button type="button" class="btn-ink btn-sm" data-act="join-lord" data-fac="${city.owner}">🙇 Đầu Quân ${this.esc(fac?.name)}</button>`;
+          actionBtns += `<button type="button" class="btn-wood-plaque" data-act="join-lord" data-fac="${city.owner}">Đầu quân</button>`;
         }
-        actionBtns += `<button type="button" class="btn-imperial btn-sm" data-act="open-uprising" data-city="${city.id}">🚩 Dựng Cờ Khởi Nghĩa!</button>`;
+        actionBtns += `<button type="button" class="btn-imperial btn-sm" data-act="open-uprising" data-city="${city.id}">🚩 Khởi nghĩa</button>`;
       } else if (GameEngine.state.stage === "vassal" && GameEngine.state.governedCityId === city.id) {
-        actionBtns += `<button type="button" class="btn-imperial btn-sm" data-act="rebel-gov">🔥 Tạo Phản Độc Lập!</button>`;
+        actionBtns += `<button type="button" class="btn-imperial btn-sm" data-act="rebel-gov">🔥 Tạo phản</button>`;
       }
-    }
-
-    if (isMine) {
-      actionBtns += `
-        <button type="button" class="btn-gold btn-sm" data-act="goto-gov" data-city="${city.id}">🏗️ Quản Lý Nội Chính</button>
-        <button type="button" class="btn-jade btn-sm" data-act="goto-mil" data-city="${city.id}">⚔️ Tuyển Quân / Xuất Chinh</button>
-      `;
-    } else if (GameEngine.state.playerFactionId === "player_faction") {
-      actionBtns += `
-        <button type="button" class="btn-imperial btn-sm" data-act="attack-city-prompt" data-city="${city.id}">⚔️ Xuất Quân Tiến Đánh</button>
-        <button type="button" class="btn-ink btn-sm" data-act="spy-scout" data-city="${city.id}">🕵️ Do Thám (60 Vàng)</button>
+    } else {
+      actionBtns = `
+        <button type="button" class="btn-imperial btn-sm" data-act="attack-city-prompt" data-city="${city.id}">⚔ Xuất chinh</button>
+        <button type="button" class="btn-wood-plaque" data-act="spy-scout" data-city="${city.id}">🕵 Do thám</button>
       `;
     }
 
     host.innerHTML = `
-      <div class="inspector-header">
-        <div>
-          <div class="inspector-city-title">
-            <span>${city.isPass ? "⛩️" : city.tier === 1 ? "🏯" : "🏰"} ${this.esc(city.name)}</span>
+      <div class="royal-city-card">
+        <div class="royal-city-head">
+          <div class="royal-city-title">THÀNH TRÌ: ${this.esc(city.name.toUpperCase())}</div>
+          <div class="royal-city-sub">${tierBadge}</div>
+          <span class="royal-fac-tag" style="border-color:${fac?.color || "#888"}">${this.esc(fac?.name || "Tự trị")}${isMine && city.autoMode !== "off" ? ` • Auto` : ""}</span>
+        </div>
+
+        <div class="castle-showcase-box">
+          ${this.renderCityCastleSVG(city)}
+        </div>
+
+        <div class="royal-kv-table">
+          <div class="r-kv">
+            <span>Dân số:</span>
+            <strong>${city.population.toLocaleString("en-US")}</strong>
           </div>
-          <div class="inspector-meta-sub">${tierLbl} • ${prov.name} (${prov.hanzi})${city.isNaval ? " • ⚓ Thủy Cảng" : ""}</div>
+          <div class="r-kv">
+            <span>Thuế suất:</span>
+            <strong>${taxLabel} • Dân tâm ${city.publicOrder}%</strong>
+          </div>
+          <div class="r-kv">
+            <span>Thái thú:</span>
+            <strong>${gov ? `<span class="char-card-name" data-char-id="${gov.id}">${this.esc(gov.name.toUpperCase())}</span>` : "KHUYẾT CHỨC"}</strong>
+          </div>
+          <div class="r-kv">
+            <span>Đồn trú:</span>
+            <strong>${canSee ? `${totalTroops.toLocaleString("en-US")} quân (Thủ ${city.defense})` : "??? (Cần Do thám)"}</strong>
+          </div>
+          <div class="r-kv r-kv-buildings">
+            <span>Công trình:</span>
+            <div class="r-b-list">
+              <div>Nông Điền cấp ${city.buildings.farm} • Thương Phố cấp ${city.buildings.market}</div>
+              <div>Doanh Trại cấp ${city.buildings.barracks} • Học Viện cấp ${city.buildings.academy}</div>
+              <div>Tường Thành cấp ${city.buildings.wall} • Xưởng Rèn cấp ${city.buildings.forge}</div>
+            </div>
+          </div>
         </div>
-        <span class="faction-pill" style="background:${fac?.color || "#444"};color:${fac?.textColor || "#fff"}">${this.esc(fac?.name || "Tự trị")}</span>
+
+        <div class="inspector-actions">${actionBtns}</div>
       </div>
-
-      <div class="gov-row">
-        ${gov ? this.renderAvatarBox(gov, "xs") : `<div class="portrait-frame quality-common size-xs">🏯</div>`}
-        <div style="flex:1;min-width:0">
-          <div style="font-size:11px;color:var(--text-muted)">Thái Thú Trấn Thủ</div>
-          <div style="font-weight:700;font-size:13px">${gov ? `<span class="char-card-name" data-char-id="${gov.id}">${this.esc(gov.name)} (${this.esc(gov.courtesy)})</span>` : "Khuyết chức (Huyện nha tạm quản)"}</div>
-        </div>
-        ${isMine && city.autoMode !== "off" ? `<span class="origin-badge jade">Ủy nhiệm: ${city.autoMode}</span>` : ""}
-      </div>
-
-      <div class="stat-grid-2">
-        <div class="mini-stat"><span>Dân số</span><strong>${(city.population / 1000).toFixed(1)} vạn</strong></div>
-        <div class="mini-stat"><span>Dân tâm</span><strong>${city.publicOrder}/100</strong></div>
-        <div class="mini-stat"><span>Trị an</span><strong>${city.security}/100</strong></div>
-        <div class="mini-stat"><span>Tường thành</span><strong>${city.defense}/${city.maxDefense}</strong></div>
-        <div class="mini-stat"><span>Quân đồn trú</span><strong>${canSee ? totalTroops.toLocaleString("vi-VN") : "???"}</strong></div>
-        <div class="mini-stat"><span>Đặc sản Châu</span><strong>${TRADE_GOODS.find((g) => g.id === prov.specialty)?.icon || "🌾"} ${TRADE_GOODS.find((g) => g.id === prov.specialty)?.name.split(" ")[0] || ""}</strong></div>
-      </div>
-
-      ${
-        canSee
-          ? `
-        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">
-          Binh chủng: 🛡️${city.units.infantry} • 🐎${city.units.cavalry} • 🏹${city.units.archer} • ⛵${city.units.navy} • 🛞${city.units.siege}
-        </div>
-      `
-          : ""
-      }
-
-      <div class="building-mini-grid">
-        <div class="b-chip">🌾 Nông điền<strong>Cấp ${city.buildings.farm}</strong></div>
-        <div class="b-chip">🏮 Thương phố<strong>Cấp ${city.buildings.market}</strong></div>
-        <div class="b-chip">⛺ Doanh trại<strong>Cấp ${city.buildings.barracks}</strong></div>
-        <div class="b-chip">🏯 Tường thành<strong>Cấp ${city.buildings.wall}</strong></div>
-        <div class="b-chip">📚 Học viện<strong>Cấp ${city.buildings.academy}</strong></div>
-        <div class="b-chip">⚒️ Xưởng rèn<strong>Cấp ${city.buildings.forge}</strong></div>
-      </div>
-
-      <div class="inspector-actions">${actionBtns}</div>
     `;
   },
 
@@ -420,27 +518,24 @@ const GameUI = {
 
     if (st.stage === "wanderer") {
       dock.innerHTML = `
-        <button type="button" class="btn-gold btn-sm" data-act="open-quests">📋 Nhiệm Vụ Tại ${this.esc(curCity?.name)}</button>
-        <button type="button" class="btn-jade btn-sm" data-act="open-market">⚖️ Buôn Hàng 13 Châu</button>
-        <button type="button" class="btn-ink btn-sm" data-act="tavern-visit">🍶 Tửu Quán Kết Giao</button>
-        <button type="button" class="btn-ink btn-sm" data-act="open-militia">🛡️ Chiêu Mộ Nghĩa Quân (${GameEngine.getTotalUnits(st.resources.personalUnits)})</button>
-        <button type="button" class="btn-imperial btn-sm" data-act="open-uprising" data-city="${curCity?.id}">🚩 Khởi Nghĩa Chiếm Thành</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="open-quests">📋 Nhiệm Vụ ${this.esc(curCity?.name)}</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="open-market">⚖️ Chợ 13 Châu</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="tavern-visit">🍶 Tửu Quán</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="open-militia">🛡️ Nghĩa Quân (${GameEngine.getTotalUnits(st.resources.personalUnits)})</button>
+        <button type="button" class="btn-imperial btn-sm" data-act="open-uprising" data-city="${curCity?.id}">🚩 Dựng Cờ Khởi Nghĩa</button>
       `;
     } else if (st.stage === "vassal") {
       dock.innerHTML = `
-        <button type="button" class="btn-gold btn-sm" data-act="vassal-duty">⚔️ Làm Quân Vụ Lập Công (${st.vassalMerit}/520)</button>
-        <button type="button" class="btn-jade btn-sm" data-act="open-market">⚖️ Chợ Giao Thương</button>
-        <button type="button" class="btn-ink btn-sm" data-act="tavern-visit">🍶 Tửu Quán</button>
-        ${st.governedCityId ? `<button type="button" class="btn-imperial btn-sm" data-act="rebel-gov">🔥 Thái Thú Tạo Phản Cát Cứ!</button>` : ""}
-        <button type="button" class="btn-ink btn-sm" data-act="leave-lord">🚪 Treo Ấn Rời Phe</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="vassal-duty">⚔️ Quân Vụ (${st.vassalMerit}/520)</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="open-market">⚖️ Chợ Buôn</button>
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="tavern-visit">🍶 Tửu Quán</button>
+        ${st.governedCityId ? `<button type="button" class="btn-imperial btn-sm" data-act="rebel-gov">🔥 Thái Thú Tạo Phản!</button>` : ""}
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="leave-lord">🚪 Treo Ấn</button>
       `;
     } else {
       dock.innerHTML = `
-        <button type="button" class="btn-ink btn-sm" data-nav="governance">⚖️ Nội Chính (${GameEngine.getPlayerCities().length} thành)</button>
-        <button type="button" class="btn-ink btn-sm" data-nav="recruit">🎎 Chiêu Mộ Danh Tướng</button>
-        <button type="button" class="btn-ink btn-sm" data-nav="military">🚩 Quân Sự & Chinh Phạt</button>
         ${GameEngine.canProclaimKing() ? `<button type="button" class="btn-gold btn-sm" data-nav="court">👑 Đủ Điều Kiện Xưng Vương!</button>` : ""}
-        ${GameEngine.canProclaimEmperor() ? `<button type="button" class="btn-imperial btn-sm" data-nav="court">🐉 Đăng Cơ Hoàng Đế!</button>` : ""}
+        ${GameEngine.canProclaimEmperor() ? `<button type="button" class="btn-imperial btn-sm" data-nav="court">🐉 Đại Điển Đăng Cơ Hoàng Đế!</button>` : ""}
       `;
     }
   },
@@ -448,17 +543,19 @@ const GameUI = {
   renderChronicles() {
     const listEl = document.getElementById("chronicle-list");
     if (!listEl || !GameEngine.state) return;
+    const curYear = GameEngine.state.year;
     const items = GameEngine.state.chronicles.filter((c) => this.chronicleFilter === "all" || c.category === this.chronicleFilter);
     listEl.innerHTML = items
       .slice(0, 60)
-      .map(
-        (item) => `
-        <div class="chronicle-entry ${item.category}">
-          <span class="chronicle-time">[${item.year}•T${item.month}]</span>
-          <span>${this.esc(item.text)}</span>
-        </div>
-      `
-      )
+      .map((item) => {
+        const tag = item.year === curYear ? `[Tháng ${item.month}]` : `[Năm ${item.year}•T${item.month}]`;
+        return `
+          <div class="chronicle-entry ${item.category}">
+            <strong class="chronicle-time">${tag}</strong>
+            <span>${this.esc(item.text)}</span>
+          </div>
+        `;
+      })
       .join("");
   },
 
@@ -489,12 +586,13 @@ const GameUI = {
     if (!bodyEl) return;
 
     const titles = {
-      family: "🏯 Bản Thân, Bảo Vật, Hậu Cung & Gia Tộc Kế Thừa",
+      family: "👑 Bản Thân, Bảo Vật, Hậu Cung & Gia Tộc Kế Thừa",
       governance: "⚖️ Nội Chính Châu Quận & Ủy Nhiệm Thái Thú",
       recruit: "🎎 Chiêu Mộ Danh Tướng Lịch Sử (189 – 245+)",
-      military: "🚩 Quân Sự, 5 Binh Chủng & Đường Tiếp Tế Hành Quân",
-      diplomacy: "🕵️ Ngoại Giao Chư Hầu & Mật Thám Tế Tác",
-      court: "🐉 Triều Chính, Khoa Kỹ & Đại Điển Xưng Vương / Hoàng Đế"
+      military: "⚔️ Quân Sự, 5 Binh Chủng & Đường Tiếp Tế Hành Quân",
+      diplomacy: "🤝 Ngoại Giao Chư Hầu & Mật Thám Tế Tác",
+      court: "🐉 Triều Chính, Phong Tước & Đại Điển Xưng Vương / Hoàng Đế",
+      tech: "🛠 Viện Quốc Sách & Cây Khoa Kỹ Đại Chiến Lược"
     };
     titleEl.textContent = titles[tabId] || "Điều Hành Thiên Hạ";
 
@@ -503,7 +601,8 @@ const GameUI = {
     else if (tabId === "recruit") this.renderRecruitPage(bodyEl);
     else if (tabId === "military") this.renderMilitaryPage(bodyEl);
     else if (tabId === "diplomacy") this.renderDiplomacyPage(bodyEl);
-    else if (tabId === "court") this.renderCourtPage(bodyEl);
+    else if (tabId === "court") this.renderCourtPage(bodyEl, false);
+    else if (tabId === "tech") this.renderTechPage(bodyEl);
   },
 
   /* ---------------- SUBPAGE 1: BẢN THÂN & GIA TỘC ---------------- */

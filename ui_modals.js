@@ -309,14 +309,27 @@ Object.assign(GameUI, {
   openEventModal(ev) {
     const modal = document.getElementById("event-modal");
     const closeBtn = document.getElementById("event-modal-close");
-    document.getElementById("event-modal-title").textContent = ev.title;
+    document.getElementById("event-modal-title").textContent = (ev.title || "TẤU CHƯƠNG THIÊN HẠ").toUpperCase();
     closeBtn.classList.add("hidden");
 
     const body = document.getElementById("event-modal-body");
     body.innerHTML = `
-      <p style="font-size:13.5px;line-height:1.55;color:var(--text-warm);margin-top:0">${this.esc(ev.desc)}</p>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
-        ${ev.choices.map((ch, idx) => `<button type="button" class="btn-ink" style="text-align:left;padding:10px 12px" data-ev-choice="${idx}">👉 ${this.esc(ch.label)}</button>`).join("")}
+      <p class="scroll-event-desc">${this.esc(ev.desc)}</p>
+      <div class="scroll-choices-grid">
+        ${ev.choices
+          .map((ch, idx) => {
+            const raw = String(ch.label || "");
+            const m = raw.match(/^(.*?)\s*(\([^()]+\))\s*$/);
+            const mainTxt = m ? m[1] : raw;
+            const subTxt = m ? m[2] : "";
+            return `
+              <button type="button" class="scroll-choice-btn" data-ev-choice="${idx}">
+                <strong>${this.esc(mainTxt)}</strong>
+                ${subTxt ? `<small>${this.esc(subTxt)}</small>` : ""}
+              </button>
+            `;
+          })
+          .join("")}
       </div>
     `;
     modal.classList.remove("hidden");
@@ -714,6 +727,12 @@ Object.assign(GameUI, {
 
     document.getElementById("hud-ruler-click").addEventListener("click", () => {
       if (GameEngine.state) this.openCharacterModal(GameEngine.state.playerId);
+    });
+
+    document.getElementById("hud-plaque-click")?.addEventListener("click", () => {
+      if (!GameEngine.state) return;
+      SoundEngine.playClick();
+      this.switchTab(this.currentTab === "court" ? "map" : "court");
     });
 
     // Qua Tháng

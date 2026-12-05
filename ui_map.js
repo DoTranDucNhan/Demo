@@ -266,13 +266,51 @@ const MapRenderer = {
     this.rafId = requestAnimationFrame(step);
   },
 
+  ensureParchmentCache() {
+    if (this._parchCanvas) return this._parchCanvas;
+    const S = 512;
+    const pc = document.createElement("canvas");
+    pc.width = S;
+    pc.height = S;
+    const pctx = pc.getContext("2d");
+    pctx.fillStyle = "#b59d76";
+    pctx.fillRect(0, 0, S, S);
+
+    // Vân giấy cổ đối xứng tuần hoàn (seamless wrap) không để lại đường giáp mí
+    const drawWrappedDot = (x, y, r, col) => {
+      pctx.fillStyle = col;
+      for (const ox of [-S, 0, S]) {
+        for (const oy of [-S, 0, S]) {
+          if (x + ox + r < 0 || x + ox - r > S || y + oy + r < 0 || y + oy - r > S) continue;
+          pctx.beginPath();
+          pctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+          pctx.fill();
+        }
+      }
+    };
+
+    for (let i = 0; i < 360; i++) {
+      const x = (i * 173 + 29) % S;
+      const y = (i * 293 + 61) % S;
+      const r = 12 + (i % 34);
+      const col = i % 2 === 0 ? "rgba(82, 63, 40, 0.022)" : "rgba(236, 218, 184, 0.024)";
+      drawWrappedDot(x, y, r, col);
+    }
+    this._parchCanvas = pc;
+    return pc;
+  },
+
   drawMainMap() {
     const ctx = this.ctx;
     const W = this.cssWidth || 800;
     const H = this.cssHeight || 600;
 
-    // 1. Mặt biển Đông Hải & Nam Hải cổ phong thủy mặc
-    ctx.fillStyle = "#0e1518";
+    // 1. Mặt biển Đông Hải & Nam Hải cổ phong trầm mặc (giống ảnh mẫu)
+    const seaGrad = ctx.createLinearGradient(0, 0, W, H);
+    seaGrad.addColorStop(0, "#2b3942");
+    seaGrad.addColorStop(0.55, "#233038");
+    seaGrad.addColorStop(1, "#192329");
+    ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
@@ -280,39 +318,60 @@ const MapRenderer = {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // 2. Đại lục Trung Nguyên nền giấy cổ trầm
+    // 2. Đại lục Trung Nguyên nền giấy da cừu cổ ấm (Parchment Relief)
+    ctx.save();
     ctx.beginPath();
     LANDMASS_OUTLINE.forEach(([x, y], idx) => {
       if (idx === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
     ctx.closePath();
-    const landGrad = ctx.createRadialGradient(1250, 850, 120, 1250, 900, 1350);
-    landGrad.addColorStop(0, "#27221c");
-    landGrad.addColorStop(0.65, "#1f1b17");
-    landGrad.addColorStop(1, "#161412");
-    ctx.fillStyle = landGrad;
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(200, 164, 93, 0.35)";
-    ctx.stroke();
 
-    // 3. Quầng màu lãnh thổ 13 Châu hoặc Phe Phái
+    // Bóng đổ bờ biển sâu
+    ctx.shadowColor = "rgba(10, 12, 14, 0.78)";
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetX = 4;
+    ctx.shadowOffsetY = 6;
+
+    const pat = ctx.createPattern(this.ensureParchmentCache(), "repeat");
+    ctx.fillStyle = pat || "#b39b74";
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+
+    // Phủ ánh sáng địa hình ấm ở trung tâm Trung Nguyên & sẫm dần vùng biên ải
+    const landShade = ctx.createRadialGradient(1220, 820, 160, 1250, 880, 1380);
+    landShade.addColorStop(0, "rgba(232, 212, 174, 0.22)");
+    landShade.addColorStop(0.62, "rgba(150, 124, 88, 0.14)");
+    landShade.addColorStop(1, "rgba(58, 45, 31, 0.52)");
+    ctx.fillStyle = landShade;
+    ctx.fill();
+
+    // Viền bờ biển nét mực nâu cổ điển
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "rgba(62, 48, 32, 0.72)";
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(216, 190, 140, 0.45)";
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Quầng màu lãnh thổ 13 Châu hoặc Phe Phái (mềm mại trên nền giấy cổ)
     const cities = Object.values(GameEngine.state.cities);
     for (const c of cities) {
       let auraColor = "#78716c";
       if (this.viewMode === "province") {
         auraColor = GameEngine.getProvinceMeta(c.province).color;
       } else if (this.viewMode === "faction") {
-        auraColor = GameEngine.state.factions[c.owner]?.color || "#57534e";
+        auraColor = GameEngine.state.factions[c.owner]?.color || "#6b5b47";
       } else {
         const troops = GameEngine.getTotalUnits(c.units);
-        auraColor = troops >= 7000 ? "#dc2626" : troops >= 3500 ? "#eab308" : "#0f766e";
+        auraColor = troops >= 7000 ? "#b91c1c" : troops >= 3500 ? "#b45309" : "#0f766e";
       }
 
-      const radius = c.tier === 1 ? 115 : c.tier === 2 ? 95 : 75;
-      const g = ctx.createRadialGradient(c.x, c.y, 6, c.x, c.y, radius);
-      g.addColorStop(0, this.hexToRgba(auraColor, this.viewMode === "province" ? 0.23 : 0.2));
+      const radius = c.tier === 1 ? 120 : c.tier === 2 ? 98 : 74;
+      const g = ctx.createRadialGradient(c.x, c.y, 8, c.x, c.y, radius);
+      const alpha = this.viewMode === "province" ? 0.28 : this.viewMode === "resource" ? 0.24 : 0.14;
+      g.addColorStop(0, this.hexToRgba(auraColor, alpha));
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -320,7 +379,7 @@ const MapRenderer = {
       ctx.fill();
     }
 
-    // 4. Vẽ Sông Lớn (Hoàng Hà, Trường Giang, Hoài Thủy, Hán Thủy...)
+    // 4. Vẽ Sông Lớn (Hoàng Hà, Trường Giang, Hoài Thủy, Hán Thủy) theo phong cách bản đồ cổ
     for (const r of RIVERS_DATA) {
       ctx.beginPath();
       r.points.forEach(([x, y], idx) => {
@@ -329,55 +388,80 @@ const MapRenderer = {
       });
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(14, 116, 144, 0.48)";
-      ctx.lineWidth = r.width + 4;
+      ctx.strokeStyle = "rgba(68, 54, 36, 0.42)";
+      ctx.lineWidth = r.width + 3.5;
       ctx.stroke();
 
-      ctx.strokeStyle = "#155e75";
+      ctx.strokeStyle = "#4b6b78";
       ctx.lineWidth = r.width;
       ctx.stroke();
 
-      // Nhãn tên sông
+      ctx.strokeStyle = "rgba(165, 202, 214, 0.35)";
+      ctx.lineWidth = Math.max(1, r.width * 0.35);
+      ctx.stroke();
+
       const mid = r.points[Math.floor(r.points.length / 2)];
-      ctx.fillStyle = "rgba(125, 211, 252, 0.45)";
-      ctx.font = "italic 600 13px Georgia, serif";
+      ctx.fillStyle = "rgba(44, 62, 72, 0.85)";
+      ctx.font = "italic 700 13px Georgia, serif";
       ctx.fillText(r.name, mid[0] + 8, mid[1] - 6);
     }
 
-    // 5. Vẽ Dãy Núi Thủy Mặc
+    // 5. Vẽ Dãy Núi Điêu Khắc Thủy Mặc Nổi Khối (Shaded Relief Ridges)
     for (const m of MOUNTAINS_DATA) {
       for (const [mx, my] of m.peaks) {
+        // Bóng sườn đông
         ctx.beginPath();
-        ctx.moveTo(mx - 28, my + 14);
-        ctx.lineTo(mx - 6, my - 16);
-        ctx.lineTo(mx + 8, my + 2);
-        ctx.lineTo(mx + 18, my - 11);
-        ctx.lineTo(mx + 34, my + 14);
-        ctx.fillStyle = "rgba(68, 60, 50, 0.55)";
+        ctx.moveTo(mx - 38, my + 18);
+        ctx.lineTo(mx - 10, my - 22);
+        ctx.lineTo(mx + 6, my + 2);
+        ctx.lineTo(mx + 22, my - 16);
+        ctx.lineTo(mx + 44, my + 18);
+        ctx.closePath();
+        const mGrad = ctx.createLinearGradient(mx - 25, my - 22, mx + 30, my + 18);
+        mGrad.addColorStop(0, "#76634b");
+        mGrad.addColorStop(0.5, "#5c4b37");
+        mGrad.addColorStop(1, "rgba(72, 58, 42, 0.15)");
+        ctx.fillStyle = mGrad;
         ctx.fill();
-        ctx.strokeStyle = "rgba(200, 164, 93, 0.28)";
-        ctx.lineWidth = 1.4;
+
+        // Sườn nắng hướng tây + sống núi
+        ctx.beginPath();
+        ctx.moveTo(mx - 38, my + 18);
+        ctx.lineTo(mx - 10, my - 22);
+        ctx.lineTo(mx - 2, my + 14);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(214, 192, 152, 0.36)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(mx - 36, my + 17);
+        ctx.lineTo(mx - 10, my - 22);
+        ctx.lineTo(mx + 6, my + 2);
+        ctx.lineTo(mx + 22, my - 16);
+        ctx.lineTo(mx + 42, my + 17);
+        ctx.strokeStyle = "rgba(52, 40, 27, 0.68)";
+        ctx.lineWidth = 1.6;
         ctx.stroke();
       }
       const p0 = m.peaks[0];
-      ctx.fillStyle = "rgba(168, 155, 132, 0.42)";
-      ctx.font = "600 11px Georgia, serif";
-      ctx.fillText(`⛰ ${m.name}`, p0[0] - 20, p0[1] + 27);
+      ctx.fillStyle = "rgba(62, 48, 32, 0.78)";
+      ctx.font = "700 11px Georgia, serif";
+      ctx.fillText(`⛰ ${m.name}`, p0[0] - 24, p0[1] + 29);
     }
 
-    // 6. Vẽ Nhãn Chìm 13 Châu Lịch Sử
+    // 6. Vẽ Nhãn Chìm 13 Châu Lịch Sử khắc chìm trên bản đồ giấy
     for (const p of PROVINCES_DATA) {
       ctx.save();
       ctx.textAlign = "center";
-      ctx.fillStyle = this.viewMode === "province" ? this.hexToRgba(p.color, 0.68) : "rgba(200, 164, 93, 0.22)";
-      ctx.font = "700 28px Georgia, serif";
+      ctx.fillStyle = this.viewMode === "province" ? this.hexToRgba(p.color, 0.82) : "rgba(74, 56, 36, 0.34)";
+      ctx.font = "700 26px Georgia, serif";
       ctx.fillText(p.name.toUpperCase(), p.labelX, p.labelY);
       ctx.font = "600 15px Georgia, serif";
-      ctx.fillText(p.hanzi, p.labelX, p.labelY + 20);
+      ctx.fillText(p.hanzi, p.labelX, p.labelY + 19);
       ctx.restore();
     }
 
-    // 7. Vẽ Đường Hành Quân Nối Liền Các Thành Trì
+    // 7. Vẽ Đường Hành Quân Nết Đứt Cổ Điển & Mũi Tên Vàng Hướng Tiến Quân Từ Thành Đang Chọn
     const selCity = GameEngine.state.cities[this.selectedCityId];
     const drawnPairs = new Set();
     for (const c of cities) {
@@ -389,165 +473,306 @@ const MapRenderer = {
         if (!nb) continue;
 
         const isHighlighted = selCity && (c.id === selCity.id || nb.id === selCity.id);
+        const mx = (c.x + nb.x) / 2;
+        const my = (c.y + nb.y) / 2 - 12;
+
         ctx.beginPath();
         ctx.moveTo(c.x, c.y);
-        ctx.lineTo(nb.x, nb.y);
+        ctx.quadraticCurveTo(mx, my, nb.x, nb.y);
         if (isHighlighted) {
-          ctx.strokeStyle = "#eab308";
+          ctx.strokeStyle = "rgba(120, 53, 15, 0.55)";
+          ctx.lineWidth = 5;
+          ctx.setLineDash([]);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#facc15";
           ctx.lineWidth = 2.6;
-          ctx.setLineDash([7, 4]);
+          ctx.setLineDash([7, 5]);
+          ctx.stroke();
         } else {
-          ctx.strokeStyle = "rgba(200, 164, 93, 0.23)";
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = "rgba(66, 50, 33, 0.48)";
+          ctx.lineWidth = 1.6;
           ctx.setLineDash([4, 5]);
+          ctx.stroke();
         }
-        ctx.stroke();
       }
     }
     ctx.setLineDash([]);
 
-    // 8. Vẽ 144 Thành Trì & Quan Ải Phân 4 Cấp Trực Quan
-    for (const c of cities) {
-      this.drawCityNode(ctx, c);
+    // Mũi tên vàng chỉ hướng hành quân từ thành đang chọn sang các thành kế cận (giống ảnh mẫu)
+    if (selCity) {
+      for (const nid of selCity.links) {
+        const nb = GameEngine.state.cities[nid];
+        if (!nb) continue;
+        const mx = (selCity.x + nb.x) / 2;
+        const my = (selCity.y + nb.y) / 2 - 12;
+        const t = 0.68;
+        const ax = (1 - t) * (1 - t) * selCity.x + 2 * (1 - t) * t * mx + t * t * nb.x;
+        const ay = (1 - t) * (1 - t) * selCity.y + 2 * (1 - t) * t * my + t * t * nb.y;
+        const tx = 2 * (1 - t) * (mx - selCity.x) + 2 * t * (nb.x - mx);
+        const ty = 2 * (1 - t) * (my - selCity.y) + 2 * t * (nb.y - my);
+        const ang = Math.atan2(ty, tx);
+
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.fillStyle = "#fde047";
+        ctx.strokeStyle = "#78350f";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-5, -4.5);
+        ctx.lineTo(-2.5, 0);
+        ctx.lineTo(-5, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // 9. Đánh dấu vị trí hiện tại của Nhân vật chính
-    const playerCity = GameEngine.state.cities[GameEngine.state.playerLoc];
-    if (playerCity) {
-      const bob = Math.sin(this.animTick * 2.2) * 3.5;
-      const py = playerCity.y - (playerCity.tier === 1 ? 30 : 22) + bob;
-      ctx.save();
-      ctx.fillStyle = "#eab308";
-      ctx.strokeStyle = "#121110";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(playerCity.x, py + 9);
-      ctx.lineTo(playerCity.x - 8, py - 3);
-      ctx.lineTo(playerCity.x + 8, py - 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = "700 10.5px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#fde047";
-      ctx.fillText("★ TA", playerCity.x, py - 6);
-      ctx.restore();
+    // 8. Vẽ 144 Thành Trì & Quan Ải Kiến Trúc Tường Đá Mái Ngói 3D Isometric (sắp xếp theo trục Y để có chiều sâu)
+    const sortedCities = [...cities].sort((a, b) => a.y - b.y);
+    for (const c of sortedCities) {
+      this.drawCityNode(ctx, c);
     }
 
     ctx.restore();
   },
 
   drawCityNode(ctx, c) {
-    const fac = GameEngine.state.factions[c.owner];
-    const fillCol = this.viewMode === "province" ? GameEngine.getProvinceMeta(c.province).color : fac?.color || "#57534e";
+    const st = GameEngine.state;
+    const fac = st.factions[c.owner];
+    const bannerCol = this.viewMode === "province" ? GameEngine.getProvinceMeta(c.province).color : fac?.color || "#57534e";
     const isSelected = c.id === this.selectedCityId;
     const isHovered = c.id === this.hoveredCityId;
+    const isPlayerHere = st.playerLoc === c.id;
+    const isPlayerOwned = c.owner === "player_faction";
 
     ctx.save();
     ctx.translate(c.x, c.y);
 
-    // Hào quang thành đang chọn hoặc Hoàng thành
-    if (isSelected || isHovered) {
-      const pulse = 18 + Math.sin(this.animTick * 3) * 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, pulse, 0, Math.PI * 2);
-      ctx.strokeStyle = isSelected ? "#fde047" : "#f8fafc";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-    }
-
-    if (c.tier === 1) {
-      // CẤP 1: HOÀNG THÀNH RỰC RỠ (Lạc Dương, Trường An)
-      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
-      glow.addColorStop(0, "rgba(234, 179, 8, 0.55)");
+    // 1. Hào quang đế vương rực sáng dưới chân thành đang chọn / Hoàng thành
+    if (isSelected || isHovered || c.tier === 1) {
+      const rGlow = c.tier === 1 ? 36 : 28;
+      const glow = ctx.createRadialGradient(0, 2, 3, 0, 2, rGlow);
+      if (isSelected) {
+        glow.addColorStop(0, "rgba(253, 224, 71, 0.75)");
+        glow.addColorStop(0.55, "rgba(234, 179, 8, 0.28)");
+      } else {
+        glow.addColorStop(0, "rgba(234, 179, 8, 0.36)");
+        glow.addColorStop(0.6, "rgba(234, 179, 8, 0.08)");
+      }
       glow.addColorStop(1, "rgba(234, 179, 8, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.ellipse(0, 3, rGlow * 1.15, rGlow * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
 
-      ctx.fillStyle = fillCol;
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 2.4;
-      ctx.fillRect(-13, -8, 26, 17);
-      ctx.strokeRect(-13, -8, 26, 17);
-      // Mái cung điện cong 2 tầng vàng hoàng đế
-      ctx.fillStyle = "#eab308";
+    const scale = c.tier === 1 ? 1.18 : c.tier === 2 ? 0.96 : c.tier === 3 ? 0.74 : 0.58;
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    // Bóng đổ nền thành trên mặt đất
+    ctx.fillStyle = "rgba(28, 22, 16, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 24, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (c.tier === 4 && !c.isPass && this.zoom < 0.68 && !isSelected && !isHovered && !isPlayerHere) {
+      // Ở góc nhìn toàn cảnh xa, Huyện nhỏ vẽ pháo đài đá gọn để bản đồ 144 thành thoáng mắt
+      ctx.fillStyle = "#8c7d6b";
+      ctx.strokeStyle = "#292118";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -6, 18, 12);
+      ctx.strokeRect(-9, -6, 18, 12);
+      ctx.fillStyle = bannerCol;
       ctx.beginPath();
-      ctx.moveTo(-17, -7);
-      ctx.lineTo(0, -17);
-      ctx.lineTo(17, -7);
+      ctx.moveTo(-12, -5);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(12, -5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (c.tier === 2) {
-      // CẤP 2: CHÂU PHỦ LỚN (Nghiệp Thành, Hứa Xương, Thành Đô, Kiến Nghiệp, Tương Dương...)
-      ctx.fillStyle = fillCol;
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 2;
-      ctx.fillRect(-10, -9, 20, 18);
-      ctx.strokeRect(-10, -9, 20, 18);
-      // Chòi canh thành trì
-      ctx.fillStyle = "#1c1917";
-      ctx.fillRect(-5, -4, 10, 8);
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-5, -4, 10, 8);
-    } else if (c.tier === 3) {
-      // CẤP 3: QUẬN THÀNH TRUNG BÌNH
-      ctx.fillStyle = fillCol;
-      ctx.strokeStyle = "#e7dfd3";
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-7, -7, 14, 14);
-      ctx.strokeRect(-7, -7, 14, 14);
     } else {
-      // CẤP 4: HUYỆN THÀNH & QUAN ẢI HIỂM YẾU
-      if (c.isPass) {
-        // Biểu tượng cổng ải hình thang kiên cố (Hổ Lao Quan, Đồng Quan, Kiếm Các...)
-        ctx.fillStyle = fillCol;
-        ctx.strokeStyle = "#fbbf24";
-        ctx.lineWidth = 1.6;
+      // VẼ TƯỜNG THÀNH ĐÁ ISOMETRIC 3D & LẦU THÀNH CỔ PHONG (giống hệt ảnh mẫu)
+      // Tường hậu
+      ctx.fillStyle = "#6e6254";
+      ctx.strokeStyle = "#2b231b";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(22, -2);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-22, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Mặt tường đá bên trái (sáng)
+      ctx.fillStyle = "#9c8d79";
+      ctx.beginPath();
+      ctx.moveTo(-22, -2);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-22, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Mặt tường đá bên phải (đổ bóng)
+      ctx.fillStyle = "#786b59";
+      ctx.beginPath();
+      ctx.moveTo(22, -2);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(22, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cổng vòm thành trì chính giữa
+      ctx.fillStyle = "#1f1915";
+      ctx.beginPath();
+      ctx.arc(-6, 11, 3.2, Math.PI, 0);
+      ctx.lineTo(-2.8, 13.5);
+      ctx.lineTo(-9.2, 13.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Thân cung điện / lầu chính màu đỏ son
+      ctx.fillStyle = c.tier === 1 ? "#991b1b" : "#7f1d1d";
+      ctx.fillRect(-10, -11, 20, 11);
+      ctx.strokeRect(-10, -11, 20, 11);
+
+      // Mái ngói lưu ly cong (Vàng hoàng gia cho Cấp 1 / Đang chọn, Xám xanh cổ cho Châu Quận)
+      const roofCol = c.tier === 1 || isSelected ? "#d97706" : c.isPass ? "#7c2d12" : "#3f3f46";
+      const roofTrim = c.tier === 1 || isSelected ? "#fde047" : "#c8a45d";
+
+      ctx.fillStyle = roofCol;
+      ctx.strokeStyle = roofTrim;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-16, -9);
+      ctx.quadraticCurveTo(0, -21, 16, -9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (c.tier <= 2) {
+        // Mái lầu tầng 2 uy nghi cho Hoàng Thành & Châu Phủ
         ctx.beginPath();
-        ctx.moveTo(-8, 6);
-        ctx.lineTo(-6, -6);
-        ctx.lineTo(6, -6);
-        ctx.lineTo(8, 6);
+        ctx.moveTo(-11, -15);
+        ctx.quadraticCurveTo(0, -25, 11, -15);
         ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Cổng vòm ải
-        ctx.fillStyle = "#121110";
-        ctx.beginPath();
-        ctx.arc(0, 6, 3, Math.PI, 0);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = fillCol;
-        ctx.strokeStyle = "#d6cfc7";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
     }
 
-    // Nhãn tên Thành trì (ẩn bớt cấp 4 khi zoom quá xa để bản đồ thoáng đẹp, hiện đầy đủ khi zoom gần)
-    const showLabel = c.tier <= 2 || this.zoom >= 0.62 || isSelected || isHovered || c.isPass;
+    // 2. Cờ hiệu Chư hầu tung bay bên hông thành (Heraldic War Banner)
+    if (c.tier <= 2 || isSelected || isHovered || isPlayerOwned || this.zoom >= 0.72) {
+      const bx = 17;
+      const by = -6;
+      ctx.strokeStyle = "#292018";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(bx, by + 10);
+      ctx.lineTo(bx, by - 18);
+      ctx.stroke();
+
+      ctx.fillStyle = bannerCol;
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(bx - 6, by - 17);
+      ctx.lineTo(bx + 6, by - 17);
+      ctx.lineTo(bx + 6, by - 4);
+      ctx.lineTo(bx, by - 1);
+      ctx.lineTo(bx - 6, by - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const banChar = (fac?.banner || fac?.name || "HÁN").slice(0, 1).toUpperCase();
+      ctx.fillStyle = "#fff8eb";
+      ctx.font = "700 8px serif";
+      ctx.textAlign = "center";
+      ctx.fillText(banChar, bx, by - 7);
+    }
+
+    ctx.restore(); // Kết thúc scale kiến trúc thành
+
+    // 3. Đại Kỳ Long Phụng trên đỉnh thành Nhân vật chính đang đứng hoặc Thành đang chọn
+    if (isPlayerHere || (isSelected && c.tier === 1)) {
+      const bob = Math.sin(this.animTick * 2.2) * 2.2;
+      const fy = -(c.tier === 1 ? 42 : 34) + bob;
+      ctx.save();
+      ctx.fillStyle = isPlayerHere ? "#eab308" : bannerCol;
+      ctx.strokeStyle = "#78350f";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-11, fy - 16);
+      ctx.lineTo(11, fy - 16);
+      ctx.lineTo(11, fy - 1);
+      ctx.lineTo(0, fy + 4);
+      ctx.lineTo(-11, fy - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isPlayerHere ? "#451a03" : "#fff";
+      ctx.font = "800 9px serif";
+      ctx.textAlign = "center";
+      ctx.fillText(isPlayerHere ? "★TA" : "ĐẾ", 0, fy - 5);
+      ctx.restore();
+    }
+
+    // 4. Nhãn tên Thành Trì & Thẻ Quân Số Đồn Trú (giống hệt ảnh mẫu: LẠC DƯƠNG + 32,000)
+    const showLabel = c.tier <= 2 || this.zoom >= 0.72 || isSelected || isHovered || c.isPass || isPlayerHere || isPlayerOwned;
     if (showLabel) {
-      const yOff = c.tier === 1 ? 22 : c.tier === 2 ? 20 : 16;
-      const fontSize = c.tier === 1 ? 13 : c.tier === 2 ? 11.5 : 10.2;
-      ctx.font = `${c.tier <= 2 ? "700" : "600"} ${fontSize}px sans-serif`;
+      const canSee = isPlayerOwned || c.scoutedUntil >= GameEngine.getTurnIndex() || st.stage === "wanderer";
+      const troops = GameEngine.getTotalUnits(c.units);
+      const showTroopPill =
+        c.tier <= 2 || isSelected || isHovered || isPlayerOwned || this.zoom >= 1.08 || this.viewMode === "resource";
+
+      const yBase = (c.tier === 1 ? 22 : c.tier === 2 ? 19 : 15) + 2;
+      const fontSize = c.tier === 1 ? 12.5 : c.tier === 2 ? 11.2 : 10;
+      ctx.font = `800 ${fontSize}px var(--font-serif), Georgia, serif`;
       ctx.textAlign = "center";
 
-      const labelTxt = this.viewMode === "resource" ? `${c.name} (${Math.round(GameEngine.getTotalUnits(c.units) / 100) / 10}k)` : c.name;
+      const nameUpper = c.tier <= 2 ? c.name.toUpperCase() : c.name;
+      const tw = ctx.measureText(nameUpper).width;
 
-      const tw = ctx.measureText(labelTxt).width;
-      ctx.fillStyle = "rgba(14, 12, 10, 0.78)";
-      ctx.fillRect(-tw / 2 - 4, yOff - fontSize + 1, tw + 8, fontSize + 4);
+      // Nền nhãn tên thành đen mờ viền vàng mảnh
+      ctx.fillStyle = "rgba(22, 18, 14, 0.86)";
+      ctx.strokeStyle = isSelected ? "#fde047" : "rgba(200, 164, 93, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2 - 6, yBase - fontSize, tw + 12, fontSize + 5, 3);
+      ctx.fill();
+      ctx.stroke();
 
-      ctx.fillStyle = c.tier === 1 ? "#fde047" : c.isPass ? "#fed7aa" : "#f3ece0";
-      ctx.fillText(labelTxt, 0, yOff + 1);
+      ctx.fillStyle = c.tier === 1 || isSelected ? "#fde047" : "#f5efe4";
+      ctx.fillText(nameUpper, 0, yBase + 1);
+
+      // Thẻ quân số bên dưới tên thành (VD: 👥 22,000)
+      if (showTroopPill) {
+        const tStr = canSee ? `👥 ${troops.toLocaleString("en-US")}` : `👥 ~${(Math.round(troops / 500) * 500).toLocaleString("en-US")}`;
+        ctx.font = "700 9.5px sans-serif";
+        const bw = ctx.measureText(tStr).width + 10;
+        const by = yBase + 6;
+        ctx.fillStyle = "rgba(32, 26, 20, 0.9)";
+        ctx.strokeStyle = "rgba(200, 164, 93, 0.35)";
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, by, bw, 13, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isPlayerOwned ? "#86efac" : "#e7cba0";
+        ctx.fillText(tStr, 0, by + 9.8);
+      }
     }
 
     ctx.restore();
@@ -560,27 +785,30 @@ const MapRenderer = {
     const sx = mw / MAP_CONFIG.width;
     const sy = mh / MAP_CONFIG.height;
 
-    ctx.fillStyle = "#101416";
+    ctx.fillStyle = "#1d272e";
     ctx.fillRect(0, 0, mw, mh);
 
-    // Nền đại lục thu nhỏ
+    // Nền đại lục giấy cổ thu nhỏ
     ctx.beginPath();
     LANDMASS_OUTLINE.forEach(([x, y], idx) => {
       if (idx === 0) ctx.moveTo(x * sx, y * sy);
       else ctx.lineTo(x * sx, y * sy);
     });
     ctx.closePath();
-    ctx.fillStyle = "#241f1a";
+    ctx.fillStyle = "#8c7656";
     ctx.fill();
+    ctx.strokeStyle = "#3e3020";
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
     // Các chấm thành trì
     for (const c of Object.values(GameEngine.state.cities)) {
       const col =
         this.viewMode === "province"
           ? GameEngine.getProvinceMeta(c.province).color
-          : GameEngine.state.factions[c.owner]?.color || "#78716c";
+          : GameEngine.state.factions[c.owner]?.color || "#57534e";
       ctx.fillStyle = col;
-      const r = c.tier === 1 ? 3 : c.tier === 2 ? 2.2 : 1.5;
+      const r = c.tier === 1 ? 3 : c.tier === 2 ? 2.2 : 1.4;
       ctx.beginPath();
       ctx.arc(c.x * sx, c.y * sy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -592,7 +820,7 @@ const MapRenderer = {
     const vx = this.camX * sx - viewW / 2;
     const vy = this.camY * sy - viewH / 2;
     ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(vx, vy, viewW, viewH);
   },
 
