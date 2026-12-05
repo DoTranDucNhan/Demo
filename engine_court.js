@@ -568,14 +568,49 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `Vạn tuế! Hoàng triều "${fac.name}" (niên hiệu ${fac.eraName}) đã chính thức khai sáng!` };
   },
 
-  grantCourtTitle(charId, titleName) {
+  grantCourtTitle(charId, titleNameOrId) {
     const ch = this.getChar(charId);
-    if (!ch || !ch.alive || ch.faction !== "player_faction") {
+    if (!ch || !ch.alive || ch.faction !== "player_faction" || ch.id === this.state.playerId) {
       return { ok: false, msg: "Chỉ có thể ban tước cho đại thần thuộc phe ta." };
     }
-    ch.courtTitle = titleName;
+    if (this.getAge(ch) < 16) {
+      return { ok: false, msg: `${ch.name} chưa tròn 16 tuổi, chưa thể nhận quan tước triều đình.` };
+    }
+    const meta = COURT_TITLES.find((t) => t.id === titleNameOrId || t.name === titleNameOrId);
+    if (!meta) return { ok: false, msg: "Chức quan không tồn tại trong quan chế." };
+
+    const curRank = STAGE_ORDER[this.state.stage] || 0;
+    const reqRank = STAGE_ORDER[meta.minStage] || 1;
+    if (curRank < reqRank) {
+      const needLbl = meta.minStage === "emperor" ? "Xưng Hoàng Đế" : meta.minStage === "king" ? "Xưng Vương" : "Lập Thế Lực Chư Hầu";
+      return { ok: false, msg: `Chức "${meta.name}" chỉ mở khóa khi Chủ quân đạt cấp ${needLbl}!` };
+    }
+
+    const holders = this.getPlayerGenerals().filter((g) => g.id !== ch.id && g.courtTitle === meta.name);
+    if (holders.length >= (meta.maxSlots || 1)) {
+      if (meta.maxSlots === 1) {
+        holders[0].courtTitle = null;
+      } else {
+        return {
+          ok: false,
+          msg: `Chức "${meta.name}" đã đủ hạn ngạch tối đa (${meta.maxSlots}/${meta.maxSlots} ghế). Hãy bãi miễn 1 người trước!`
+        };
+      }
+    }
+
+    ch.courtTitle = meta.name;
     ch.loyalty = this.clamp(ch.loyalty + 12, 0, 100);
-    return { ok: true, msg: `Đã sắc phong ${ch.name} giữ chức "${titleName}" (+12 Trung thành & cộng chỉ số quan tước)!` };
+    this.addChronicle("hero", `📜 Sắc phong: ${this.getPlayer().name} phong ${ch.name} giữ chức ${meta.name}!`);
+    return { ok: true, msg: `Đã sắc phong ${ch.name} giữ chức "${meta.name}" (+12 Trung thành & kích hoạt quyền năng Nội các)!` };
+  },
+
+  revokeCourtTitle(charId) {
+    const ch = this.getChar(charId);
+    if (!ch || !ch.courtTitle) return { ok: false, msg: "Nhân vật không giữ chức quan nào." };
+    const old = ch.courtTitle;
+    ch.courtTitle = null;
+    ch.loyalty = this.clamp(ch.loyalty - 6, 15, 100);
+    return { ok: true, msg: `Đã bãi miễn chức "${old}" của ${ch.name} (-6 Trung thành).` };
   },
 
   assignChildMentor(childId, mentorId) {
@@ -884,32 +919,35 @@ Object.assign(GameEngine, {
       c.defense = Math.min(c.maxDefense, c.defense + 25 + c.buildings.wall * 8);
 
       const isPlayer = c.owner === "player_faction";
-      const gov = this.getChar(c.governorId);
-      const govEff = gov ? this.getEffectiveStats(gov) : { pol: 58, lead: 58, int: 58, cha: 58 };
+      const adm = this.getCityAdminStats(c);
+      const gov = adm.gov;
 
       const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
-      const orderDelta = c.taxRate === "high" ? -3 : c.taxRate === "low" ? +2 : gov && gov.id === "luu_bi" ? +2 : 0;
+      const orderDelta =
+        (c.taxRate === "high" ? -3 : c.taxRate === "low" ? +2 : gov && gov.id === "luu_bi" ? +2 : 0) +
+        (isPlayer ? playerTech.orderBonus || 0 : 0);
       c.publicOrder = this.clamp(c.publicOrder + orderDelta, 5, 100);
 
       const popFactor = c.population / 75000;
       const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
       const goldGain = Math.round(
-        (42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + govEff.pol / 220) * (1 + (isPlayer ? playerTech.goldRate : 0))
+        (42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + adm.pol / 220) * (1 + (isPlayer ? playerTech.goldRate : 0))
       );
       const foodGain = Math.round(
-        (95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + govEff.pol / 220) * (1 + (isPlayer ? playerTech.foodRate : 0))
+        (95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + adm.pol / 220) * (1 + (isPlayer ? playerTech.foodRate : 0))
       );
 
       if (isPlayer) {
-        const techGain = Math.max(2, Math.round((c.buildings.academy * 2.2 + govEff.int / 38) * (1 + playerTech.techRate)));
+        const techGain = Math.max(2, Math.round((c.buildings.academy * 2.2 + adm.int / 38) * (1 + playerTech.techRate)));
         this.state.resources.techPoints += techGain;
       }
 
-      // Tiêu hao lương đồn trú
+      // Tiêu hao lương đồn trú (áp dụng giảm hao lương của Đại Tư Mã & Khoa kỹ)
       let upkeep = 0;
       for (const [uk, cnt] of Object.entries(c.units)) {
         upkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
       }
+      if (isPlayer) upkeep *= 1 - Math.min(0.4, playerTech.supplySave || 0);
       upkeep = Math.round(upkeep);
 
       factionNetGold[c.owner] = (factionNetGold[c.owner] || 0) + goldGain;
@@ -929,8 +967,20 @@ Object.assign(GameEngine, {
 
       // Xử lý ỦY NHIỆM THÁI THÚ (Auto-Governor) cho thành của người chơi
       if (isPlayer && c.autoMode && c.autoMode !== "off" && this.state.factions.player_faction) {
-        this.runCityAutoGovernor(c, govEff);
+        this.runCityAutoGovernor(c, adm);
       }
+    }
+
+    // Trừ bổng lộc quan chức Nội các phe người chơi
+    if (this.state.factions.player_faction?.alive) {
+      const cabSal = this.getCourtCabinetBonuses().totalSalary || 0;
+      factionNetGold.player_faction = (factionNetGold.player_faction || 0) - cabSal;
+    }
+
+    // Dọn các vết hành quân chiến sự trên bản đồ cũ hơn 4 tháng
+    if (Array.isArray(this.state.recentBattles)) {
+      const nowT = this.getTurnIndex();
+      this.state.recentBattles = this.state.recentBattles.filter((rb) => nowT - rb.turn <= 4);
     }
 
     // Cộng dồn vào quốc khố các phe & kiểm tra thiếu lương tan rã quân!

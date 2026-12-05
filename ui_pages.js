@@ -647,21 +647,73 @@ Object.assign(GameUI, {
       </div>
 
       ${
-        st.playerFactionId === "player_faction" && ministers.length > 0
-          ? `
+        st.playerFactionId === "player_faction"
+          ? (() => {
+              const cab = GameEngine.getCourtCabinetBonuses();
+              const availTitles = GameEngine.getAvailableCourtTitles();
+              const stageLabels = { warlord: "Quan Chế Quân Phiệt", king: "Quan Chế Vương Phủ", emperor: "Tam Công Hoàng Triều" };
+              const curRank = STAGE_ORDER[st.stage] || 1;
+              return `
         <div class="ink-card" style="margin-bottom:18px">
-          <h4>🎖️ Ban Tước Phong Chức Cho Khai Quốc Công Thần</h4>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <select id="sel-title-char" class="ink-select" style="min-width:200px">
-              ${ministers.map((m) => `<option value="${m.id}">${this.esc(m.name)} (Hiện giữ: ${this.esc(m.courtTitle || "Tướng quân")})</option>`).join("")}
-            </select>
-            <select id="sel-title-name" class="ink-select" style="min-width:220px">
-              ${COURT_TITLES.map((ct) => `<option value="${ct.name}">${ct.name}</option>`).join("")}
-            </select>
-            <button type="button" id="btn-grant-title" class="btn-jade btn-sm">📜 Sắc Phong Quan Tước</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <h4>🎖️ Quan Chế Nội Các — Cấp hiện tại: <span style="color:#fde047">${stageLabels[st.stage] || "Chư Hầu"}</span></h4>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px">
+              <span class="stat-chip">🪙 +${Math.round(cab.goldRate * 100)}% Vàng</span>
+              <span class="stat-chip">🌾 +${Math.round(cab.foodRate * 100)}% Lương</span>
+              <span class="stat-chip">⚔️ +${Math.round(cab.combatBonus * 100)}% Chiến lực</span>
+              <span class="stat-chip">📚 +${Math.round(cab.techRate * 100)}% Khoa kỹ</span>
+              <span class="stat-chip">💰 Bổng: -${cab.totalSalary}V/tháng</span>
+            </div>
+          </div>
+
+          ${
+            ministers.length > 0
+              ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px">
+              <select id="sel-title-char" class="ink-select" style="min-width:210px">
+                ${ministers.map((m) => `<option value="${m.id}">${this.esc(m.name)} (Võ ${m.war} • Trí ${m.int} • Chính ${m.pol} • Hiện: ${this.esc(m.courtTitle || "Tự do")})</option>`).join("")}
+              </select>
+              <select id="sel-title-name" class="ink-select" style="min-width:240px">
+                ${availTitles.map((ct) => `<option value="${ct.id}">[${stageLabels[ct.minStage].replace("Quan Chế ", "")}] ${ct.name} (Tối đa ${ct.maxSlots})</option>`).join("")}
+              </select>
+              <button type="button" id="btn-grant-title" class="btn-gold btn-sm">📜 Sắc Phong Quan Tước</button>
+            </div>
+          `
+              : `<p style="margin:4px 0;font-size:12px;color:var(--text-muted)">Hãy chiêu mộ thêm danh tướng để bổ nhiệm vào các chức vụ Nội các.</p>`
+          }
+
+          <div class="cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px">
+            ${COURT_TITLES.map((ct) => {
+              const unlocked = (STAGE_ORDER[ct.minStage] || 1) <= curRank;
+              const holders = ministers.filter((m) => m.courtTitle === ct.name);
+              const lockTag =
+                ct.minStage === "emperor" ? "🔒 Mở khi Xưng Đế" : ct.minStage === "king" ? "🔒 Mở khi Xưng Vương" : "Quân Phiệt";
+              return `
+                <div style="background:#161310;border:1px solid ${unlocked ? (holders.length ? "#d4af37" : "rgba(200,164,93,0.3)") : "rgba(120,113,108,0.22)"};border-radius:4px;padding:8px;opacity:${unlocked ? "1" : "0.58"}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+                    <strong style="color:${unlocked ? "#fde047" : "#a8a29e"};font-size:12.5px">${ct.name}</strong>
+                    <span class="origin-badge ${unlocked ? "gold" : ""}" style="font-size:9.5px">${unlocked ? `${holders.length}/${ct.maxSlots} ghế` : lockTag}</span>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-muted);margin:3px 0">${ct.desc}</div>
+                  <div style="font-size:11px;color:#e7cba0">
+                    ${
+                      holders.length > 0
+                        ? holders
+                            .map(
+                              (h) =>
+                                `<span class="kin-link" data-char-id="${h.id}">${this.esc(h.name)}</span><button type="button" class="btn-ink btn-xs" style="padding:1px 5px;font-size:10px" data-revoke-title="${h.id}">Bãi</button>`
+                            )
+                            .join(" ")
+                        : `<span style="color:var(--text-dim)">Đang khuyết chức</span>`
+                    }
+                  </div>
+                </div>
+              `;
+            }).join("")}
           </div>
         </div>
-      `
+      `;
+            })()
           : ""
       }
 
@@ -670,10 +722,11 @@ Object.assign(GameUI, {
         <button type="button" class="btn-wood-plaque btn-sm" data-nav="tech">Mở Toàn Bộ Cây Khoa Kỹ ▶</button>
       </div>
       <div class="cards-grid">
-        ${TECH_TREE_DATA.slice(0, 6).map((t) => {
-          const unlocked = st.unlockedTechs.includes(t.id);
-          const canUnlock = !unlocked && (!t.req || st.unlockedTechs.includes(t.req));
-          return `
+        ${TECH_TREE_DATA.slice(0, 6)
+          .map((t) => {
+            const unlocked = st.unlockedTechs.includes(t.id);
+            const canUnlock = !unlocked && (!t.req || st.unlockedTechs.includes(t.req));
+            return `
             <div class="ink-card" style="${unlocked ? "border-color:#2dd4bf" : ""}">
               <div style="display:flex;justify-content:space-between;align-items:center">
                 <strong style="color:var(--border-gold)">[${t.branch}] ${t.name}</strong>
@@ -683,7 +736,8 @@ Object.assign(GameUI, {
               ${!unlocked ? `<button type="button" class="btn-gold btn-xs" data-tech="${t.id}" ${canUnlock ? "" : "disabled"}>🔬 Nghiên Cứu Quốc Sách</button>` : ""}
             </div>
           `;
-        }).join("")}
+          })
+          .join("")}
       </div>
     `;
 
@@ -725,13 +779,22 @@ Object.assign(GameUI, {
     if (btnTitle) {
       btnTitle.addEventListener("click", () => {
         const cid = container.querySelector("#sel-title-char")?.value;
-        const tName = container.querySelector("#sel-title-name")?.value;
-        const r = GameEngine.grantCourtTitle(cid, tName);
+        const tId = container.querySelector("#sel-title-name")?.value;
+        const r = GameEngine.grantCourtTitle(cid, tId);
         SoundEngine.playCourtBell();
         this.toast(r.msg, r.ok ? "gold" : "crimson");
         this.refreshAll();
       });
     }
+
+    container.querySelectorAll("[data-revoke-title]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.revokeCourtTitle(btn.dataset.revokeTitle);
+        SoundEngine.playClick();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
 
     container.querySelectorAll("[data-tech]").forEach((btn) => {
       btn.addEventListener("click", () => {

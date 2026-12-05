@@ -316,6 +316,22 @@ Object.assign(GameEngine, {
     return false;
   },
 
+  getCityAdminStats(city) {
+    const gov = this.getChar(city.governorId);
+    const vice = this.getChar(city.viceGovernorId);
+    const gEff = gov && gov.alive ? this.getEffectiveStats(gov) : { war: 52, int: 54, pol: 56, lead: 54, cha: 54 };
+    const vEff = vice && vice.alive ? this.getEffectiveStats(vice) : null;
+    return {
+      pol: Math.round(gEff.pol + (vEff ? vEff.pol * 0.35 : 0)),
+      int: Math.round(gEff.int + (vEff ? vEff.int * 0.35 : 0)),
+      lead: Math.round(gEff.lead + (vEff ? vEff.lead * 0.35 : 0)),
+      cha: Math.round(gEff.cha + (vEff ? vEff.cha * 0.35 : 0)),
+      war: Math.round(gEff.war + (vEff ? vEff.war * 0.35 : 0)),
+      gov,
+      vice
+    };
+  },
+
   upgradeBuilding(cityId, bKey) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Ngài không nắm quyền nội chính thành này." };
     const city = this.getCity(cityId);
@@ -324,8 +340,8 @@ Object.assign(GameEngine, {
     const curLv = city.buildings[bKey] || 1;
     if (curLv >= 10) return { ok: false, msg: `${meta.name} đã đạt cấp tối đa (Cấp 10).` };
 
-    const gov = this.getChar(city.governorId) || this.getPlayer();
-    const polDiscount = Math.min(0.28, this.getEffectiveStats(gov).pol * 0.0022);
+    const adm = this.getCityAdminStats(city);
+    const polDiscount = Math.min(0.35, adm.pol * 0.0024);
     const cost = Math.round(meta.baseCost * (1 + curLv * 0.55) * (1 - polDiscount));
     if (this.getActiveGold() < cost) {
       return { ok: false, msg: `Cần ${cost} Ngân lượng để nâng cấp ${meta.name} lên Cấp ${curLv + 1}.` };
@@ -346,13 +362,20 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `${this.state.cities[cityId].name}: Đã đặt mức ${lbl}.` };
   },
 
+  setAllCitiesTax(rate) {
+    const cities = this.getPlayerCities();
+    for (const c of cities) c.taxRate = rate;
+    const lbl = rate === "low" ? "Thuế Thấp" : rate === "high" ? "Thuế Cao" : "Thuế Vừa";
+    return { ok: true, msg: `Đã áp dụng ${lbl} đồng loạt cho toàn bộ ${cities.length} thành trì!` };
+  },
+
   patrolCity(cityId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền tuần tra thành này." };
     if (this.getActiveGold() < 60) return { ok: false, msg: "Cần 60 Vàng chi phí tuần tra trị an." };
     this.spendGold(60);
     const city = this.getCity(cityId);
-    const gov = this.getChar(city.governorId) || this.getPlayer();
-    const gain = 10 + Math.floor(this.getEffectiveStats(gov).lead / 14);
+    const adm = this.getCityAdminStats(city);
+    const gain = 10 + Math.floor(adm.lead / 14);
     city.security = this.clamp(city.security + gain, 0, 100);
     city.publicOrder = this.clamp(city.publicOrder + Math.floor(gain * 0.6), 0, 100);
     return { ok: true, msg: `${city.name}: Tuần tra dẹp trộm cướp, Trị an +${gain}, Dân tâm ổn định!` };
@@ -369,6 +392,44 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `${city.name}: Mở kho lương cứu tế bách tính, Dân tâm +16, Dân số tăng mạnh (+15 Uy danh)!` };
   },
 
+  reclaimLand(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền khẩn hoang tại thành này." };
+    if (this.getActiveGold() < 120) return { ok: false, msg: "Cần 120 Vàng để khai khẩn đồn điền." };
+    this.spendGold(120);
+    const city = this.getCity(cityId);
+    const adm = this.getCityAdminStats(city);
+    const popGain = this.randInt(3200, 5200) + Math.round(adm.pol * 25);
+    const foodBonus = Math.round(140 + adm.pol * 2.2);
+    city.population += popGain;
+    this.addFood(foodBonus);
+    city.publicOrder = this.clamp(city.publicOrder + 4, 0, 100);
+    return { ok: true, msg: `${city.name}: Khẩn hoang lập đồn điền! Dân số +${popGain.toLocaleString("en-US")}, thu thêm +${foodBonus} Lương thảo!` };
+  },
+
+  promoteTrade(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền chiêu thương tại thành này." };
+    if (this.getActiveFood() < 180) return { ok: false, msg: "Cần 180 Lương thảo để mở hội chợ giao thương." };
+    this.spendFood(180);
+    const city = this.getCity(cityId);
+    const adm = this.getCityAdminStats(city);
+    const goldGain = Math.round(160 + city.buildings.market * 38 + adm.cha * 2.1);
+    this.addGold(goldGain);
+    city.publicOrder = this.clamp(city.publicOrder + 5, 0, 100);
+    this.addPrestige(10);
+    return { ok: true, msg: `${city.name}: Mở hội chợ chiêu thương sầm uất! Thu +${goldGain} Vàng, Dân tâm +5!` };
+  },
+
+  repairCityWalls(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền tu sửa thành này." };
+    const city = this.getCity(cityId);
+    if (city.defense >= city.maxDefense) return { ok: false, msg: `Tường thành ${city.name} hiện đã kiên cố tối đa (${city.maxDefense}).` };
+    if (this.getActiveGold() < 90) return { ok: false, msg: "Cần 90 Vàng để gia cố tường thành khẩn cấp." };
+    this.spendGold(90);
+    const heal = Math.max(120, Math.round(city.maxDefense * 0.4));
+    city.defense = Math.min(city.maxDefense, city.defense + heal);
+    return { ok: true, msg: `${city.name}: Gia cố thành lũy khẩn cấp (+${heal} Phòng thủ, hiện ${city.defense}/${city.maxDefense})!` };
+  },
+
   assignGovernor(cityId, charId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền bổ nhiệm Thái thú." };
     const city = this.getCity(cityId);
@@ -377,16 +438,137 @@ Object.assign(GameEngine, {
       return { ok: true, msg: `Đã để trống chức Thái thú tại ${city.name}.` };
     }
     const ch = this.getChar(charId);
-    if (!ch || !ch.alive || (ch.faction !== "player_faction" && ch.id !== this.state.playerId)) {
+    if (!ch || !ch.alive || ch.isPrisonerOf || (ch.faction !== "player_faction" && ch.id !== this.state.playerId)) {
       return { ok: false, msg: "Tướng được chọn không hợp lệ." };
     }
-    // Gỡ khỏi thành cũ nếu đang làm Thái thú nơi khác
+    if (this.getAge(ch) < 16) {
+      return { ok: false, msg: `${ch.name} chưa tròn 16 tuổi trưởng thành, chưa thể nhận ấn Thái thú!` };
+    }
+    // Gỡ khỏi vị trí cũ (Thái thú hoặc Phó tướng ở thành khác) để 1 tướng chỉ trấn 1 thành
     for (const c of this.getPlayerCities()) {
       if (c.governorId === charId) c.governorId = null;
+      if (c.viceGovernorId === charId) c.viceGovernorId = null;
     }
     city.governorId = charId;
     ch.cityId = cityId;
     return { ok: true, msg: `Đã bổ nhiệm ${ch.name} làm Thái Thú trấn thủ ${city.name}!` };
+  },
+
+  assignViceGovernor(cityId, charId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền bổ nhiệm Phó tướng." };
+    const city = this.getCity(cityId);
+    if (!charId) {
+      city.viceGovernorId = null;
+      return { ok: true, msg: `Đã miễn nhiệm Phó tướng / Quân sư tại ${city.name}.` };
+    }
+    const ch = this.getChar(charId);
+    if (!ch || !ch.alive || ch.isPrisonerOf || (ch.faction !== "player_faction" && ch.id !== this.state.playerId)) {
+      return { ok: false, msg: "Nhân vật được chọn không hợp lệ." };
+    }
+    if (this.getAge(ch) < 16) {
+      return { ok: false, msg: `${ch.name} chưa đủ 16 tuổi để đảm nhiệm chức Phó tướng!` };
+    }
+    if (city.governorId === charId) {
+      return { ok: false, msg: `${ch.name} đang là Thái Thú của chính thành này.` };
+    }
+    for (const c of this.getPlayerCities()) {
+      if (c.governorId === charId) c.governorId = null;
+      if (c.viceGovernorId === charId) c.viceGovernorId = null;
+    }
+    city.viceGovernorId = charId;
+    ch.cityId = cityId;
+    return { ok: true, msg: `Đã bổ nhiệm ${ch.name} làm Phó Tướng / Quân Sư hiệp trợ ${city.name} (+35% chỉ số nội chính & phòng thủ)!` };
+  },
+
+  autoAssignAllGovernors() {
+    const myCities = this.getPlayerCities();
+    if (myCities.length === 0) return { ok: false, msg: "Chưa có thành trì để bổ nhiệm." };
+    const pool = this.getPlayerGenerals().filter((g) => g.alive && !g.isPrisonerOf && this.getAge(g) >= 16);
+    if (pool.length === 0) return { ok: false, msg: "Không có tướng trưởng thành khả dụng." };
+
+    for (const c of myCities) {
+      c.governorId = null;
+      c.viceGovernorId = null;
+    }
+
+    const used = new Set();
+    const isFrontline = (c) => c.links.some((nid) => this.state.cities[nid] && this.state.cities[nid].owner !== "player_faction");
+    const sortedCities = [...myCities].sort((a, b) => a.tier - b.tier || (isFrontline(b) ? 1 : 0) - (isFrontline(a) ? 1 : 0));
+
+    let assignedCount = 0;
+    for (const c of sortedCities) {
+      const front = isFrontline(c);
+      const avail = pool.filter((g) => !used.has(g.id));
+      if (avail.length === 0) break;
+      avail.sort((a, b) => {
+        const ea = this.getEffectiveStats(a);
+        const eb = this.getEffectiveStats(b);
+        const sa = front ? ea.lead * 1.2 + ea.war * 0.9 + ea.pol * 0.5 : ea.pol * 1.4 + ea.int * 0.8 + ea.cha * 0.6;
+        const sb = front ? eb.lead * 1.2 + eb.war * 0.9 + eb.pol * 0.5 : eb.pol * 1.4 + eb.int * 0.8 + eb.cha * 0.6;
+        return sb - sa;
+      });
+      const pickG = avail[0];
+      c.governorId = pickG.id;
+      pickG.cityId = c.id;
+      used.add(pickG.id);
+      assignedCount++;
+    }
+
+    // Nếu còn dư tướng -> bổ nhiệm làm Phó Tướng cho các thành trọng điểm (Kinh đô / Châu phủ / Tiền tuyến)
+    let viceCount = 0;
+    for (const c of sortedCities) {
+      const avail = pool.filter((g) => !used.has(g.id));
+      if (avail.length === 0) break;
+      const pickV = avail[0];
+      c.viceGovernorId = pickV.id;
+      pickV.cityId = c.id;
+      used.add(pickV.id);
+      viceCount++;
+    }
+
+    return {
+      ok: true,
+      msg: `Đã tự động điều phối tối ưu ${assignedCount} Thái Thú & ${viceCount} Phó Tướng (tiền tuyến ưu tiên Võ/Thống, hậu phương ưu tiên Chính trị)!`
+    };
+  },
+
+  getEconomySummary() {
+    const myCities = this.getPlayerCities();
+    const season = this.getSeason();
+    const tech = this.getTechBonuses();
+    const cab = this.getCourtCabinetBonuses();
+    let grossGold = 0;
+    let grossFood = 0;
+    let totalUpkeep = 0;
+    let totalTech = 0;
+
+    for (const c of myCities) {
+      const adm = this.getCityAdminStats(c);
+      const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
+      const popFactor = c.population / 75000;
+      const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
+      grossGold += Math.round((42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + adm.pol / 220) * (1 + tech.goldRate));
+      grossFood += Math.round((95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + adm.pol / 220) * (1 + tech.foodRate));
+      totalTech += Math.max(2, Math.round((c.buildings.academy * 2.2 + adm.int / 38) * (1 + tech.techRate)));
+
+      let cityUpkeep = 0;
+      for (const [uk, cnt] of Object.entries(c.units)) {
+        cityUpkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
+      }
+      totalUpkeep += Math.round(cityUpkeep * (1 - Math.min(0.4, tech.supplySave || 0)));
+    }
+
+    const salaryCost = cab.totalSalary || 0;
+    return {
+      grossGold,
+      salaryCost,
+      netGold: grossGold - salaryCost,
+      grossFood,
+      totalUpkeep,
+      netFood: grossFood - totalUpkeep,
+      totalTech,
+      cabinet: cab
+    };
   },
 
   setCityAutoMode(cityId, mode) {
@@ -633,6 +815,7 @@ Object.assign(GameEngine, {
     raw += (u.archer || 0) * UNIT_TYPES.archer.atk * (1 + (tech.arcPower || 0));
     raw += (u.navy || 0) * UNIT_TYPES.navy.atk * (isNavalTerrain ? 1.45 : 0.85) * (1 + (tech.navPower || 0));
     raw += (u.siege || 0) * (isAttackingWall ? UNIT_TYPES.siege.siege : UNIT_TYPES.siege.atk) * (1 + (tech.siegePower || 0));
+    raw *= 1 + (tech.combatBonus || 0);
 
     return { raw, leadFactor, eff, cmd };
   },

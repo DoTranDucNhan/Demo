@@ -212,33 +212,12 @@ const GameUI = {
       const foodWage = st.stage === "vassal" ? 30 : 0;
       return { netGold: wage, netFood: foodWage, capTroops: 800 };
     }
-
-    const season = GameEngine.getSeason();
-    const playerTech = GameEngine.getTechBonuses();
-    const myCities = GameEngine.getPlayerCities();
-    let netGold = 0;
-    let netFood = 0;
+    const sum = GameEngine.getEconomySummary();
     let capTroops = 0;
-
-    for (const c of myCities) {
-      const gov = GameEngine.getChar(c.governorId);
-      const govEff = gov ? GameEngine.getEffectiveStats(gov) : { pol: 58 };
-      const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
-      const popFactor = c.population / 75000;
-      const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
-
-      const goldGain = Math.round((42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + govEff.pol / 220) * (1 + playerTech.goldRate));
-      const foodGain = Math.round((95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + govEff.pol / 220) * (1 + playerTech.foodRate));
-
-      let upkeep = 0;
-      for (const [uk, cnt] of Object.entries(c.units)) {
-        upkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
-      }
-      netGold += goldGain;
-      netFood += foodGain - Math.round(upkeep);
+    for (const c of GameEngine.getPlayerCities()) {
       capTroops += 3500 + (4 - c.tier) * 2500 + (c.buildings.barracks || 1) * 1800;
     }
-    return { netGold, netFood, capTroops };
+    return { netGold: sum.netGold, netFood: sum.netFood, capTroops };
   },
 
   renderCityCastleSVG(city) {
@@ -489,7 +468,11 @@ const GameUI = {
           </div>
           <div class="r-kv">
             <span>Thái thú:</span>
-            <strong>${gov ? `<span class="char-card-name" data-char-id="${gov.id}">${this.esc(gov.name.toUpperCase())}</span>` : "KHUYẾT CHỨC"}</strong>
+            <strong>${gov ? `<span class="char-card-name" data-char-id="${gov.id}">${this.esc(gov.name.toUpperCase())}</span>` : "KHUYẾT CHỨC"}${
+              city.viceGovernorId && GameEngine.getChar(city.viceGovernorId)
+                ? ` <small style="color:#5eead4">(Phó: ${this.esc(GameEngine.getChar(city.viceGovernorId).name)})</small>`
+                : ""
+            }</strong>
           </div>
           <div class="r-kv">
             <span>Đồn trú:</span>
@@ -772,7 +755,7 @@ const GameUI = {
     }
   },
 
-  /* ---------------- SUBPAGE 2: NỘI CHÍNH & ỦY NHIỆM THÁI THÚ ---------------- */
+  /* ---------------- SUBPAGE 2: NỘI CHÍNH, BỔ NHIỆM & CHÍNH SÁCH QUỐC GIA ---------------- */
   renderGovernancePage(container) {
     const myCities = GameEngine.getPlayerCities();
     if (myCities.length === 0) {
@@ -794,18 +777,57 @@ const GameUI = {
     }
     const city = GameEngine.getCity(this.govSelectedCityId);
     const generals = GameEngine.getPlayerGenerals().filter((g) => GameEngine.getAge(g) >= 16);
+    const adm = GameEngine.getCityAdminStats(city);
+    const discPct = Math.round(Math.min(35, adm.pol * 0.24));
+    const eco = GameEngine.getEconomySummary();
+
+    const busyMap = {};
+    for (const c of myCities) {
+      if (c.governorId) busyMap[c.governorId] = `Thái thú ${c.name}`;
+      if (c.viceGovernorId) busyMap[c.viceGovernorId] = `Phó tướng ${c.name}`;
+    }
+
+    const buildGeneralOpts = (selectedId) =>
+      generals
+        .map((g) => {
+          const eff = GameEngine.getEffectiveStats(g);
+          const tag = busyMap[g.id] && g.id !== selectedId ? ` [${busyMap[g.id]}]` : "";
+          return `<option value="${g.id}" ${selectedId === g.id ? "selected" : ""}>${this.esc(g.name)} (Chính ${eff.pol} • Thống ${eff.lead} • Trí ${eff.int})${this.esc(tag)}</option>`;
+        })
+        .join("");
 
     container.innerHTML = `
+      <!-- Bảng Tổng Quan Thu - Chi Quốc Khố -->
+      <div class="ink-card" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <h4 style="color:var(--border-gold);margin:0">📊 Ngân Khố & Thu – Chi Toàn Quốc (${myCities.length} thành trì)</h4>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-gold btn-xs" id="btn-auto-assign-govs">⚡ Tự Động Bổ Nhiệm Tối Ưu Toàn Quốc</button>
+            <button type="button" class="btn-ink btn-xs" data-batch-tax="low">Thuế Thấp Toàn Quốc</button>
+            <button type="button" class="btn-ink btn-xs" data-batch-tax="normal">Thuế Vừa</button>
+            <button type="button" class="btn-ink btn-xs" data-batch-tax="high">Thuế Cao</button>
+          </div>
+        </div>
+        <div class="stat-grid-2" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin-bottom:0">
+          <div class="mini-stat"><span>Thu thuế / tháng</span><strong style="color:#fde047">+${eco.grossGold.toLocaleString("en-US")} V</strong></div>
+          <div class="mini-stat"><span>Bổng lộc quan chức</span><strong style="color:#fca5a5">-${eco.salaryCost.toLocaleString("en-US")} V</strong></div>
+          <div class="mini-stat"><span>Vàng ròng / tháng</span><strong style="color:${eco.netGold >= 0 ? "#86efac" : "#f87171"}">${eco.netGold >= 0 ? "+" : ""}${eco.netGold.toLocaleString("en-US")} V</strong></div>
+          <div class="mini-stat"><span>Thu lương / tháng</span><strong style="color:#86efac">+${eco.grossFood.toLocaleString("en-US")} L</strong></div>
+          <div class="mini-stat"><span>Nuôi quân / tháng</span><strong style="color:#fca5a5">-${eco.totalUpkeep.toLocaleString("en-US")} L</strong></div>
+          <div class="mini-stat"><span>Khoa kỹ / tháng</span><strong style="color:#5eead4">+${eco.totalTech} điểm</strong></div>
+        </div>
+      </div>
+
       <div class="filter-strip">
-        <strong>Chọn Thành Quản Lý (${myCities.length} thành):</strong>
+        <strong>Chọn Thành Quản Lý:</strong>
         <select id="sel-gov-city" class="ink-select">
-          ${myCities.map((c) => `<option value="${c.id}" ${c.id === city.id ? "selected" : ""}>${this.esc(c.name)} (${GameEngine.getProvinceMeta(c.province).name}) — Dân tâm ${c.publicOrder}</option>`).join("")}
+          ${myCities.map((c) => `<option value="${c.id}" ${c.id === city.id ? "selected" : ""}>${this.esc(c.name)} (${GameEngine.getProvinceMeta(c.province).name}) — Dân tâm ${c.publicOrder}%</option>`).join("")}
         </select>
 
         <div style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <span style="font-size:12px;color:var(--border-gold)">Ủy Nhiệm Toàn Quốc (${myCities.length} thành):</span>
-          <button type="button" class="btn-ink btn-xs" data-batch-auto="economy">🌾 Ưu Tiên Kinh Tế</button>
-          <button type="button" class="btn-ink btn-xs" data-batch-auto="military">⚔️ Ưu Tiên Quân Sự</button>
+          <span style="font-size:12px;color:var(--border-gold)">Ủy Nhiệm Toàn Quốc:</span>
+          <button type="button" class="btn-ink btn-xs" data-batch-auto="economy">🌾 Kinh Tế</button>
+          <button type="button" class="btn-ink btn-xs" data-batch-auto="military">⚔️ Quân Sự</button>
           <button type="button" class="btn-jade btn-xs" data-batch-auto="balanced">⚖️ Cân Bằng</button>
           <button type="button" class="btn-ink btn-xs" data-batch-auto="off">Tắt Auto</button>
         </div>
@@ -813,12 +835,19 @@ const GameUI = {
 
       <div class="cards-grid" style="margin-bottom:16px">
         <div class="ink-card">
-          <h4>🏛️ Phủ Thái Thú — ${this.esc(city.name)}</h4>
+          <h4>🏛️ Phủ Thái Thú & Phó Tướng — ${this.esc(city.name)}</h4>
           <div class="form-group">
-            <label>Bổ nhiệm Thái Thú (Chính trị cao giảm phí xây & tăng sản lượng):</label>
+            <label>Thái Thú Trấn Thành (Chính trị tăng Thuế/Lương & giảm phí xây dựng):</label>
             <select id="sel-assign-gov" class="ink-select">
-              <option value="">-- Không bổ nhiệm --</option>
-              ${generals.map((g) => `<option value="${g.id}" ${city.governorId === g.id ? "selected" : ""}>${this.esc(g.name)} (Chính ${g.pol} • Thống ${g.lead} • Trung ${g.loyalty})</option>`).join("")}
+              <option value="">-- Khuyết chức Thái Thú --</option>
+              ${buildGeneralOpts(city.governorId)}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Phó Tướng / Quân Sư Hiệp Trợ (+35% chỉ số nội chính, khoa kỹ & phòng thủ):</label>
+            <select id="sel-assign-vice" class="ink-select">
+              <option value="">-- Không bổ nhiệm Phó Tướng --</option>
+              ${buildGeneralOpts(city.viceGovernorId)}
             </select>
           </div>
           <div class="form-row-2">
@@ -831,7 +860,7 @@ const GameUI = {
               </select>
             </div>
             <div class="form-group">
-              <label>Ủy Nhiệm Thái Thú (Auto-Manage):</label>
+              <label>Ủy Nhiệm Tự Động:</label>
               <select id="sel-city-auto" class="ink-select">
                 <option value="off" ${city.autoMode === "off" ? "selected" : ""}>Thủ Công (Tắt)</option>
                 <option value="economy" ${city.autoMode === "economy" ? "selected" : ""}>Ưu Tiên Kinh Tế</option>
@@ -840,21 +869,22 @@ const GameUI = {
               </select>
             </div>
           </div>
-          <div class="card-footer-btns">
-            <button type="button" class="btn-jade btn-sm" id="btn-gov-patrol">🛡️ Tuần Tra Trị An (-60 Vàng)</button>
-            <button type="button" class="btn-gold btn-sm" id="btn-gov-relief">🍚 Mở Kho Cứu Tế (-250 Lương)</button>
-          </div>
         </div>
 
         <div class="ink-card">
-          <h4>📊 Thống Kê Thành ${this.esc(city.name)}</h4>
+          <h4>📜 Chính Sách Nội Chính & Hiệu Suất ${this.esc(city.name)}</h4>
           <div class="stat-grid-2">
-            <div class="mini-stat"><span>Dân số</span><strong>${city.population.toLocaleString("vi-VN")}</strong></div>
-            <div class="mini-stat"><span>Dân tâm</span><strong>${city.publicOrder}/100</strong></div>
-            <div class="mini-stat"><span>Trị an</span><strong>${city.security}/100</strong></div>
-            <div class="mini-stat"><span>Phòng thủ</span><strong>${city.defense}/${city.maxDefense}</strong></div>
-            <div class="mini-stat"><span>Đồn trú</span><strong>${GameEngine.getTotalUnits(city.units).toLocaleString("vi-VN")}</strong></div>
-            <div class="mini-stat"><span>Cấp thành</span><strong>Cấp ${city.tier}${city.isPass ? " (Ải)" : ""}</strong></div>
+            <div class="mini-stat"><span>Dân số</span><strong>${city.population.toLocaleString("en-US")}</strong></div>
+            <div class="mini-stat"><span>Dân tâm / Trị an</span><strong>${city.publicOrder}% / ${city.security}%</strong></div>
+            <div class="mini-stat"><span>Tường thành</span><strong>${city.defense}/${city.maxDefense}</strong></div>
+            <div class="mini-stat"><span>Hiệu suất Chính trị</span><strong style="color:#fde047">${adm.pol} (-${discPct}% phí xây)</strong></div>
+          </div>
+          <div class="card-footer-btns" style="margin-top:4px">
+            <button type="button" class="btn-jade btn-xs" id="btn-gov-patrol">🛡️ Tuần Tra Trị An (-60V)</button>
+            <button type="button" class="btn-gold btn-xs" id="btn-gov-relief">🍚 Cứu Tế Phát Chẩn (-250L)</button>
+            <button type="button" class="btn-wood-plaque btn-xs" id="btn-gov-reclaim">🌾 Khẩn Hoang Đồn Điền (-120V)</button>
+            <button type="button" class="btn-wood-plaque btn-xs" id="btn-gov-trade">🏮 Hội Chợ Chiêu Thương (-180L)</button>
+            <button type="button" class="btn-ink btn-xs" id="btn-gov-repair" ${city.defense >= city.maxDefense ? "disabled" : ""}>🏯 Gia Cố Tường (-90V)</button>
           </div>
         </div>
       </div>
@@ -864,8 +894,7 @@ const GameUI = {
         ${Object.values(BUILDINGS_META)
           .map((bm) => {
             const lv = city.buildings[bm.id] || 1;
-            const gov = GameEngine.getChar(city.governorId) || GameEngine.getPlayer();
-            const disc = Math.min(0.28, GameEngine.getEffectiveStats(gov).pol * 0.0022);
+            const disc = Math.min(0.35, adm.pol * 0.0024);
             const nextCost = Math.round(bm.baseCost * (1 + lv * 0.55) * (1 - disc));
             return `
             <div class="ink-card">
@@ -873,11 +902,12 @@ const GameUI = {
                 <strong style="font-size:15px;color:var(--border-gold)">${bm.icon} ${bm.name}</strong>
                 <span class="origin-badge gold">Cấp ${lv} / 10</span>
               </div>
+              <div class="stat-bar-track" style="height:6px"><div class="stat-bar-fill lead" style="width:${lv * 10}%"></div></div>
               <p style="margin:0;font-size:12px;color:var(--text-muted)">${bm.desc}</p>
               <div class="card-footer-btns">
                 ${
                   lv < 10
-                    ? `<button type="button" class="btn-gold btn-sm" data-up-b="${bm.id}">⬆️ Nâng Lên Cấp ${lv + 1} (${nextCost} Vàng)</button>`
+                    ? `<button type="button" class="btn-gold btn-sm" data-up-b="${bm.id}">⬆️ Nâng Cấp ${lv + 1} (${nextCost} Vàng)</button>`
                     : `<span class="origin-badge jade">Đã Đạt Đỉnh Cấp</span>`
                 }
               </div>
@@ -896,6 +926,25 @@ const GameUI = {
       const r = GameEngine.assignGovernor(city.id, e.target.value);
       this.toast(r.msg, r.ok ? "jade" : "crimson");
       this.refreshAll();
+    });
+    container.querySelector("#sel-assign-vice").addEventListener("change", (e) => {
+      const r = GameEngine.assignViceGovernor(city.id, e.target.value);
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelector("#btn-auto-assign-govs").addEventListener("click", () => {
+      const r = GameEngine.autoAssignAllGovernors();
+      SoundEngine.playCourtBell();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelectorAll("[data-batch-tax]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.setAllCitiesTax(btn.dataset.batchTax);
+        SoundEngine.playClick();
+        this.toast(r.msg, "gold");
+        this.refreshAll();
+      });
     });
     container.querySelector("#sel-city-tax").addEventListener("change", (e) => {
       const r = GameEngine.setCityTax(city.id, e.target.value);
@@ -916,6 +965,24 @@ const GameUI = {
     container.querySelector("#btn-gov-relief").addEventListener("click", () => {
       const r = GameEngine.reliefCity(city.id);
       SoundEngine.playCoin();
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelector("#btn-gov-reclaim").addEventListener("click", () => {
+      const r = GameEngine.reclaimLand(city.id);
+      SoundEngine.playCoin();
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelector("#btn-gov-trade").addEventListener("click", () => {
+      const r = GameEngine.promoteTrade(city.id);
+      SoundEngine.playCoin();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+    container.querySelector("#btn-gov-repair").addEventListener("click", () => {
+      const r = GameEngine.repairCityWalls(city.id);
+      SoundEngine.playClick();
       this.toast(r.msg, r.ok ? "jade" : "crimson");
       this.refreshAll();
     });

@@ -531,11 +531,72 @@ const MapRenderer = {
       }
     }
 
+    // 7B. Vẽ đường hành quân chiến sự & vòng lửa giao tranh (AI & Người chơi)
+    const recents = GameEngine.state.recentBattles || [];
+    for (const rb of recents) {
+      const fromC = GameEngine.state.cities[rb.fromId];
+      const toC = GameEngine.state.cities[rb.toId];
+      if (!fromC || !toC) continue;
+      const mx = (fromC.x + toC.x) / 2;
+      const my = (fromC.y + toC.y) / 2 - 16;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(fromC.x, fromC.y);
+      ctx.quadraticCurveTo(mx, my, toC.x, toC.y);
+      ctx.strokeStyle = "rgba(220, 38, 38, 0.72)";
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -this.animTick * 18;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Chấm lửa chuyển động dọc đường tiến quân
+      const prog = (this.animTick * 0.45) % 1;
+      const px = (1 - prog) * (1 - prog) * fromC.x + 2 * (1 - prog) * prog * mx + prog * prog * toC.x;
+      const py = (1 - prog) * (1 - prog) * fromC.y + 2 * (1 - prog) * prog * my + prog * prog * toC.y;
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vòng lửa giao tranh quanh thành bị đánh
+      const fireR = 20 + Math.sin(this.animTick * 4) * 4;
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.78)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(toC.x, toC.y, fireR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 8. Vẽ 144 Thành Trì & Quan Ải Kiến Trúc Tường Đá Mái Ngói 3D Isometric (sắp xếp theo trục Y để có chiều sâu)
     const sortedCities = [...cities].sort((a, b) => a.y - b.y);
     for (const c of sortedCities) {
       this.drawCityNode(ctx, c);
     }
+
+    // 9. Mây thủy mặc trôi chậm ở rìa đại lục tạo chiều sâu điện ảnh
+    ctx.save();
+    const drift = (this.animTick * 12) % 2400;
+    const clouds = [
+      [350, 260, 140],
+      [1980, 310, 160],
+      [420, 1420, 150],
+      [2050, 1280, 175],
+      [1250, 180, 130]
+    ];
+    for (const [cx, cy, cr] of clouds) {
+      const x = ((cx + drift) % 2500) - 80;
+      const cg = ctx.createRadialGradient(x, cy, 10, x, cy, cr);
+      cg.addColorStop(0, "rgba(245, 236, 218, 0.14)");
+      cg.addColorStop(1, "rgba(245, 236, 218, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(x, cy, cr * 1.4, cr * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     ctx.restore();
   },

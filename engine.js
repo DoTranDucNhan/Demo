@@ -78,13 +78,168 @@ const BUILDINGS_META = {
 };
 
 const COURT_TITLES = [
-  { id: "thua_tuong", name: "Thừa Tướng", bonus: { pol: 8, int: 6, cha: 6 }, minStage: "king" },
-  { id: "dai_tu_ma", name: "Đại Tư Mã", bonus: { lead: 9, war: 6 }, minStage: "king" },
-  { id: "dai_do_doc", name: "Đại Đô Đốc", bonus: { lead: 8, int: 6 }, minStage: "warlord" },
-  { id: "ngu_ho_tuong", name: "Thượng Tướng Quân", bonus: { war: 8, lead: 5 }, minStage: "warlord" },
-  { id: "quan_su", name: "Quân Sư Tế Tửu", bonus: { int: 8, pol: 5 }, minStage: "warlord" },
-  { id: "trung_lang_tuong", name: "Trung Lang Tướng", bonus: { war: 4, lead: 4 }, minStage: "warlord" }
+  /* Cấp 1: Quan chế Quân Phiệt / Chư Hầu (stage: warlord) */
+  {
+    id: "truong_su",
+    name: "Trưởng Sử",
+    minStage: "warlord",
+    category: "civil",
+    maxSlots: 1,
+    salary: 25,
+    bonus: { pol: 6, int: 4 },
+    realmBonus: { goldRate: 0.06 },
+    desc: "Phụ tá nội chính chư hầu (+6% Vàng toàn phe)."
+  },
+  {
+    id: "quan_su",
+    name: "Quân Sư Tế Tửu",
+    minStage: "warlord",
+    category: "civil",
+    maxSlots: 1,
+    salary: 30,
+    bonus: { int: 8, pol: 5, cha: 3 },
+    realmBonus: { techRate: 0.1, spyBonus: 0.06 },
+    desc: "Tham mưu quân cơ & khoa kỹ (+10% Khoa kỹ, +6% Mật thám)."
+  },
+  {
+    id: "dai_do_doc",
+    name: "Đại Đô Đốc",
+    minStage: "warlord",
+    category: "military",
+    maxSlots: 1,
+    salary: 35,
+    bonus: { lead: 8, war: 5, int: 4 },
+    realmBonus: { combatBonus: 0.06 },
+    desc: "Tổng chỉ huy binh mã chư hầu (+6% sức chiến đấu toàn quân)."
+  },
+  {
+    id: "ngu_ho_tuong",
+    name: "Thượng Tướng Quân",
+    minStage: "warlord",
+    category: "military",
+    maxSlots: 2,
+    salary: 25,
+    bonus: { war: 8, lead: 5 },
+    realmBonus: { combatBonus: 0.02 },
+    desc: "Mãnh tướng tiên phong xung trận (+2% sức chiến đấu)."
+  },
+  {
+    id: "trung_lang_tuong",
+    name: "Trung Lang Tướng",
+    minStage: "warlord",
+    category: "military",
+    maxSlots: 4,
+    salary: 15,
+    bonus: { war: 4, lead: 4 },
+    realmBonus: {},
+    desc: "Võ quan thống lĩnh doanh trại biên ải."
+  },
+
+  /* Cấp 2: Quan chế Vương Phủ (stage: king) */
+  {
+    id: "thua_tuong",
+    name: "Thừa Tướng",
+    minStage: "king",
+    category: "grand",
+    maxSlots: 1,
+    salary: 60,
+    bonus: { pol: 10, int: 8, cha: 6 },
+    realmBonus: { goldRate: 0.12, foodRate: 0.1 },
+    desc: "Đứng đầu văn võ Vương phủ (+12% Vàng & +10% Lương toàn quốc)."
+  },
+  {
+    id: "dai_tuong_quan",
+    name: "Đại Tướng Quân",
+    minStage: "king",
+    category: "grand",
+    maxSlots: 1,
+    salary: 60,
+    bonus: { lead: 10, war: 9 },
+    realmBonus: { combatBonus: 0.1 },
+    desc: "Thống lĩnh toàn bộ binh quyền Vương quốc (+10% sức chiến đấu)."
+  },
+  {
+    id: "ngu_su_dai_phu",
+    name: "Ngự Sử Đại Phu",
+    minStage: "king",
+    category: "civil",
+    maxSlots: 1,
+    salary: 45,
+    bonus: { pol: 8, int: 7, cha: 5 },
+    realmBonus: { orderBonus: 1, techRate: 0.12 },
+    desc: "Giám sát bách quan, an dân (+1 Dân tâm/tháng, +12% Khoa kỹ)."
+  },
+  {
+    id: "tu_chinh_tuong",
+    name: "Tứ Chinh Tướng Quân",
+    minStage: "king",
+    category: "military",
+    maxSlots: 4,
+    salary: 35,
+    bonus: { war: 8, lead: 7 },
+    realmBonus: { combatBonus: 0.02 },
+    desc: "Chinh Đông/Tây/Nam/Bắc Tướng quân trấn giữ tứ phương."
+  },
+
+  /* Cấp 3: Quan chế Hoàng Triều — Tam Công Cửu Khanh (stage: emperor) */
+  {
+    id: "tuong_quoc",
+    name: "Tướng Quốc Đại Thừa Tướng",
+    minStage: "emperor",
+    category: "grand",
+    maxSlots: 1,
+    salary: 95,
+    bonus: { pol: 14, int: 12, cha: 9 },
+    realmBonus: { goldRate: 0.18, foodRate: 0.16, orderBonus: 1 },
+    desc: "Nhất nhân chi hạ, vạn nhân chi thượng (+18% Vàng, +16% Lương, +1 Dân tâm)."
+  },
+  {
+    id: "dai_tu_ma",
+    name: "Đại Tư Mã Thái Úy",
+    minStage: "emperor",
+    category: "grand",
+    maxSlots: 1,
+    salary: 95,
+    bonus: { lead: 14, war: 11, int: 5 },
+    realmBonus: { combatBonus: 0.15, supplySave: 0.12 },
+    desc: "Đứng đầu Tam Công nắm binh phù thiên hạ (+15% Chiến lực, -12% hao lương)."
+  },
+  {
+    id: "thai_pho",
+    name: "Thái Phó",
+    minStage: "emperor",
+    category: "grand",
+    maxSlots: 1,
+    salary: 85,
+    bonus: { int: 13, cha: 11, pol: 9 },
+    realmBonus: { techRate: 0.22, recruitBonus: 0.12 },
+    desc: "Bậc đại nho phò tá Thiên tử (+22% Khoa kỹ, +12% Chiêu mộ)."
+  },
+  {
+    id: "phieu_ky_tuong",
+    name: "Phiêu Kỵ Đại Tướng Quân",
+    minStage: "emperor",
+    category: "military",
+    maxSlots: 2,
+    salary: 65,
+    bonus: { war: 12, lead: 10 },
+    realmBonus: { combatBonus: 0.04 },
+    desc: "Thượng tướng cầm thiết kỵ hoàng gia (+4% Chiến lực toàn quân)."
+  },
+  {
+    id: "thuong_thu_lenh",
+    name: "Thượng Thư Lệnh",
+    minStage: "emperor",
+    category: "civil",
+    maxSlots: 2,
+    salary: 60,
+    bonus: { pol: 11, int: 10 },
+    realmBonus: { goldRate: 0.07, techRate: 0.08 },
+    desc: "Đứng đầu Thượng Thư Đài điều hành tấu chương (+7% Vàng, +8% Khoa kỹ)."
+  }
 ];
+
+const STAGE_ORDER = { wanderer: 0, vassal: 0, warlord: 1, king: 2, emperor: 3 };
 
 const GameEngine = {
   state: null,
@@ -157,6 +312,40 @@ const GameEngine = {
     }
   },
 
+  /* ---------------- HỆ THỐNG QUAN CHẾ & BUFF NỘI CÁC TOÀN QUỐC ---------------- */
+  getAvailableCourtTitles(stage = this.state?.stage || "warlord") {
+    const rank = STAGE_ORDER[stage] || 0;
+    return COURT_TITLES.filter((t) => (STAGE_ORDER[t.minStage] || 1) <= rank);
+  },
+
+  getCourtCabinetBonuses() {
+    const res = {
+      goldRate: 0,
+      foodRate: 0,
+      techRate: 0,
+      combatBonus: 0,
+      supplySave: 0,
+      spyBonus: 0,
+      recruitBonus: 0,
+      orderBonus: 0,
+      totalSalary: 0
+    };
+    if (!this.state || this.state.playerFactionId !== "player_faction") return res;
+    const rank = STAGE_ORDER[this.state.stage] || 1;
+    for (const g of this.getPlayerGenerals()) {
+      if (g.id === this.state.playerId || !g.courtTitle) continue;
+      const ct = COURT_TITLES.find((t) => t.name === g.courtTitle || t.id === g.courtTitle);
+      if (!ct || (STAGE_ORDER[ct.minStage] || 1) > rank) continue;
+      res.totalSalary += ct.salary || 0;
+      if (ct.realmBonus) {
+        for (const [k, v] of Object.entries(ct.realmBonus)) {
+          res[k] = (res[k] || 0) + v;
+        }
+      }
+    }
+    return res;
+  },
+
   /* ---------------- TỔNG HỢP KHOA KỸ PHE NGƯỜI CHƠI ---------------- */
   getTechBonuses() {
     const res = {
@@ -180,7 +369,9 @@ const GameEngine = {
       loyaltyBase: 0,
       lifespanAll: 0,
       prestigeGain: 0,
-      surrenderBonus: 0
+      surrenderBonus: 0,
+      combatBonus: 0,
+      orderBonus: 0
     };
     if (!this.state) return res;
     for (const tid of this.state.unlockedTechs) {
@@ -191,6 +382,15 @@ const GameEngine = {
         }
       }
     }
+    const cab = this.getCourtCabinetBonuses();
+    res.goldRate += cab.goldRate;
+    res.foodRate += cab.foodRate;
+    res.techRate += cab.techRate;
+    res.combatBonus += cab.combatBonus;
+    res.supplySave += cab.supplySave;
+    res.spyBonus += cab.spyBonus;
+    res.recruitBonus += cab.recruitBonus;
+    res.orderBonus += cab.orderBonus;
     return res;
   },
 
@@ -224,7 +424,7 @@ const GameEngine = {
     }
 
     if (c.courtTitle) {
-      const ct = COURT_TITLES.find((t) => t.name === c.courtTitle);
+      const ct = COURT_TITLES.find((t) => t.name === c.courtTitle || t.id === c.courtTitle);
       if (ct && ct.bonus) {
         for (const [k, v] of Object.entries(ct.bonus)) {
           bonuses[k] = (bonuses[k] || 0) + v;
