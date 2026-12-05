@@ -998,49 +998,22 @@ Object.assign(GameEngine, {
       c.defense = Math.min(c.maxDefense, c.defense + 25 + c.buildings.wall * 8);
 
       const isPlayer = c.owner === "player_faction";
-      const adm = this.getCityAdminStats(c);
+      const isAIWarlord = !isPlayer && c.owner !== "han_trieu";
+      const ce = this.calcCityMonthlyEconomy(c, season, playerTech, isPlayer, isAIWarlord);
+      const adm = ce.adm;
       const gov = adm.gov;
 
-      const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
       const orderDelta =
         (c.taxRate === "high" ? -3 : c.taxRate === "low" ? +2 : gov && gov.id === "luu_bi" ? +2 : 0) +
         (isPlayer ? playerTech.orderBonus || 0 : 0);
       c.publicOrder = this.clamp(c.publicOrder + orderDelta, 5, 100);
 
-      const isAIWarlord = !isPlayer && c.owner !== "han_trieu";
-      const popFactor = c.population / 75000;
-      const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
-      const goldGain = Math.round(
-        (42 + c.buildings.market * 28) *
-          popFactor *
-          taxMult *
-          (0.8 + adm.pol / 220) *
-          (1 + (isPlayer ? playerTech.goldRate : isAIWarlord ? 0.24 : 0))
-      );
-      const foodGain = Math.round(
-        (95 + c.buildings.farm * 58) *
-          popFactor *
-          autumnMult *
-          (0.8 + adm.pol / 220) *
-          (1 + (isPlayer ? playerTech.foodRate : isAIWarlord ? 0.28 : 0))
-      );
-
       if (isPlayer) {
-        const techGain = Math.max(2, Math.round((c.buildings.academy * 2.2 + adm.int / 38) * (1 + playerTech.techRate)));
-        this.state.resources.techPoints += techGain;
+        this.state.resources.techPoints += ce.techGain;
       }
 
-      // Tiêu hao lương đồn trú (áp dụng giảm hao lương của Đại Tư Mã & Khoa kỹ)
-      let upkeep = 0;
-      for (const [uk, cnt] of Object.entries(c.units)) {
-        upkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
-      }
-      if (isPlayer) upkeep *= 1 - Math.min(0.4, playerTech.supplySave || 0);
-      else if (isAIWarlord) upkeep *= 0.82;
-      upkeep = Math.round(upkeep);
-
-      factionNetGold[c.owner] = (factionNetGold[c.owner] || 0) + goldGain;
-      factionNetFood[c.owner] = (factionNetFood[c.owner] || 0) + (foodGain - upkeep);
+      factionNetGold[c.owner] = (factionNetGold[c.owner] || 0) + (ce.goldGain - ce.goldUpkeep);
+      factionNetFood[c.owner] = (factionNetFood[c.owner] || 0) + (ce.foodGain - ce.foodUpkeep);
 
       if (season.id === "spring" && c.publicOrder >= 60) {
         c.population += Math.round(c.population * 0.006);

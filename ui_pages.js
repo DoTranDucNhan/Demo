@@ -541,8 +541,8 @@ Object.assign(GameUI, {
       const activeFood = GameEngine.getActiveFood();
       const alerts = [];
       if (sentTroops < 200) alerts.push("⚠️ Cần tự chọn xuất kích tối thiểu 200 quân.");
-      if (keptTroops < 200) alerts.push(`⚠️ Phải giữ lại tối thiểu 200 quân thủ thành ${fromCity.name} (hiện giữ ${keptTroops}).`);
-      if (activeFood < foodCost) alerts.push(`⚠️ Thiếu lương thảo (cần ${foodCost.toLocaleString("vi-VN")}, hiện có ${activeFood.toLocaleString("vi-VN")}).`);
+      if (keptTroops < 200) alerts.push(`⚠️ Phải giữ lại tối thiểu 200 quân thủ thành ${fromCity.name} (hiện giữ ${GameEngine.fmtTroops(keptTroops)}).`);
+      if (activeFood < foodCost) alerts.push(`⚠️ Thiếu lương thảo (cần ${GameEngine.fmtFood(foodCost)}, hiện có ${GameEngine.fmtFood(activeFood)}).`);
       if (ec.isPass) alerts.push("🏰 Quan ải kiên cố: phòng thủ rất mạnh, nên mang theo 🛞 Xe Công Thành.");
       if (ec.isNaval) alerts.push("⛵ Vùng sông nước: ⛵ Thủy Quân được nhân x1.45 chiến lực.");
       if (isWinter) alerts.push("❄️ Mùa Đông giá rét: hao phí lương thảo tiếp tế x2!");
@@ -551,10 +551,10 @@ Object.assign(GameUI, {
         <div style="font-weight:700;color:var(--border-gold);margin-bottom:4px">📋 Dự Báo Chiến Dịch (${hops} chặng tiếp tế)</div>
         <div style="color:var(--text-muted);margin-bottom:4px">Tuyến hành quân: <strong style="color:var(--text-primary)">${this.esc(routeNames)}</strong></div>
         <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px">
-          <span>⚔️ Xuất kích: <strong style="color:${sentTroops >= 200 ? "#86efac" : "#f87171"}">${sentTroops.toLocaleString("vi-VN")}</strong></span>
-          <span>🛡️ Giữ thành: <strong style="color:${keptTroops >= 200 ? "var(--text-primary)" : "#f87171"}">${keptTroops.toLocaleString("vi-VN")}</strong></span>
-          <span>🏯 Quân địch: <strong style="color:#fca5a5">${enemyTroops.toLocaleString("vi-VN")}</strong> (Tường Lv.${ec.buildings?.wall || 1})</span>
-          <span>🌾 Lương cần: <strong style="color:${activeFood >= foodCost ? "#fcd34d" : "#f87171"}">${foodCost.toLocaleString("vi-VN")}</strong></span>
+          <span>⚔️ Xuất kích: <strong style="color:${sentTroops >= 200 ? "#86efac" : "#f87171"}">${GameEngine.fmtTroops(sentTroops)}</strong></span>
+          <span>🛡️ Giữ thành: <strong style="color:${keptTroops >= 200 ? "var(--text-primary)" : "#f87171"}">${GameEngine.fmtTroops(keptTroops)}</strong></span>
+          <span>🏯 Quân địch: <strong style="color:#fca5a5">${GameEngine.fmtTroops(enemyTroops)}</strong> (Tường Lv.${ec.buildings?.wall || 1})</span>
+          <span>🌾 Lương cần: <strong style="color:${activeFood >= foodCost ? "#fcd34d" : "#f87171"}">${GameEngine.fmtFood(foodCost)}</strong></span>
         </div>
         ${alerts.length ? `<div style="color:#fca5a5;margin-top:4px;line-height:1.45">${alerts.join("<br/>")}</div>` : `<div style="color:#86efac">✅ Điều kiện hành quân, binh lực &amp; lương thảo đều sẵn sàng!</div>`}
       `;

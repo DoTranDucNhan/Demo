@@ -81,6 +81,15 @@ Object.assign(GameEngine, {
     const p = this.getPlayer();
     const tech = this.getTechBonuses();
 
+    // 0. Quyết toán Ngân Khố & Lương Thảo Thường Niên (theo số dân & số binh)
+    if (this.state.playerFactionId === "player_faction" && this.getPlayerCities().length > 0) {
+      const eco = this.getEconomySummary();
+      this.addChronicle(
+        "world",
+        `📊 Quyết toán năm ${curYear}: Toàn cõi có ${this.fmtPop(eco.totalPop)} & ${this.fmtTroops(eco.totalTroops)} — dự chi thường niên ${this.fmtGold(eco.annualGoldOut)}/năm & ${this.fmtFood(eco.annualFoodOut)}/năm.`
+      );
+    }
+
     // 1. Tướng lịch sử tới năm xuất thế
     for (const ch of Object.values(this.state.characters)) {
       if (!ch.appeared && ch.alive && ch.appearYear <= curYear) {

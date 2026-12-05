@@ -584,40 +584,114 @@ Object.assign(GameEngine, {
     };
   },
 
+  calcCityMonthlyEconomy(c, season, playerTech, isPlayer, isAIWarlord) {
+    const adm = this.getCityAdminStats(c);
+    const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
+    const popFactor = c.population / 75000;
+    const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
+
+    // Thu thuế lượng vàng & thu hoạch thạch lương (phụ thuộc số dân + công trình + chính trị)
+    const goldGain = Math.round(
+      (60 + c.buildings.market * 38) *
+        popFactor *
+        taxMult *
+        (0.8 + adm.pol / 220) *
+        (1 + (isPlayer ? playerTech.goldRate : isAIWarlord ? 0.24 : 0))
+    );
+    const foodGain = Math.round(
+      (135 + c.buildings.farm * 75) *
+        popFactor *
+        autumnMult *
+        (0.8 + adm.pol / 220) *
+        (1 + (isPlayer ? playerTech.foodRate : isAIWarlord ? 0.28 : 0))
+    );
+
+    // Tiêu hao VÀNG theo số binh (quân hướng) + số dân (hành chính trị an)
+    const unitGoldRates = { infantry: 0.02, archer: 0.022, cavalry: 0.034, navy: 0.028, siege: 0.045 };
+    let rawTroopGold = 0;
+    let rawTroopFood = 0;
+    for (const [uk, cnt] of Object.entries(c.units)) {
+      const n = cnt || 0;
+      rawTroopGold += n * (unitGoldRates[uk] || 0.022);
+      rawTroopFood += n * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
+    }
+
+    const saveMult = isPlayer ? 1 - Math.min(0.4, playerTech.supplySave || 0) : isAIWarlord ? 0.82 : 1.0;
+    const troopGoldCost = Math.round(rawTroopGold * saveMult);
+    const popGoldCost = Math.round(c.population / 5500);
+    const goldUpkeep = troopGoldCost + popGoldCost;
+
+    // Tiêu hao LƯƠNG THẢO theo số binh (quân lương) + số dân (dân thực, mùa đông tăng +25%)
+    const troopFoodCost = Math.round(rawTroopFood * saveMult);
+    const popFoodCost = Math.round((c.population / 2400) * (season.id === "winter" ? 1.25 : 1.0));
+    const foodUpkeep = troopFoodCost + popFoodCost;
+
+    const techGain = isPlayer
+      ? Math.max(2, Math.round((c.buildings.academy * 2.2 + adm.int / 38) * (1 + playerTech.techRate)))
+      : 0;
+
+    return {
+      adm,
+      goldGain,
+      troopGoldCost,
+      popGoldCost,
+      goldUpkeep,
+      foodGain,
+      troopFoodCost,
+      popFoodCost,
+      foodUpkeep,
+      techGain
+    };
+  },
+
   getEconomySummary() {
     const myCities = this.getPlayerCities();
     const season = this.getSeason();
     const tech = this.getTechBonuses();
     const cab = this.getCourtCabinetBonuses();
     let grossGold = 0;
+    let troopGoldCost = 0;
+    let popGoldCost = 0;
     let grossFood = 0;
+    let troopFoodCost = 0;
+    let popFoodCost = 0;
     let totalUpkeep = 0;
     let totalTech = 0;
+    let totalPop = 0;
+    let totalTroops = 0;
 
     for (const c of myCities) {
-      const adm = this.getCityAdminStats(c);
-      const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
-      const popFactor = c.population / 75000;
-      const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
-      grossGold += Math.round((42 + c.buildings.market * 28) * popFactor * taxMult * (0.8 + adm.pol / 220) * (1 + tech.goldRate));
-      grossFood += Math.round((95 + c.buildings.farm * 58) * popFactor * autumnMult * (0.8 + adm.pol / 220) * (1 + tech.foodRate));
-      totalTech += Math.max(2, Math.round((c.buildings.academy * 2.2 + adm.int / 38) * (1 + tech.techRate)));
-
-      let cityUpkeep = 0;
-      for (const [uk, cnt] of Object.entries(c.units)) {
-        cityUpkeep += (cnt || 0) * (UNIT_TYPES[uk]?.foodUpkeep || 0.09);
-      }
-      totalUpkeep += Math.round(cityUpkeep * (1 - Math.min(0.4, tech.supplySave || 0)));
+      const ce = this.calcCityMonthlyEconomy(c, season, tech, true, false);
+      grossGold += ce.goldGain;
+      troopGoldCost += ce.troopGoldCost;
+      popGoldCost += ce.popGoldCost;
+      grossFood += ce.foodGain;
+      troopFoodCost += ce.troopFoodCost;
+      popFoodCost += ce.popFoodCost;
+      totalUpkeep += ce.foodUpkeep;
+      totalTech += ce.techGain;
+      totalPop += c.population || 0;
+      totalTroops += this.getTotalUnits(c.units);
     }
 
     const salaryCost = cab.totalSalary || 0;
+    const totalGoldOut = troopGoldCost + popGoldCost + salaryCost;
     return {
       grossGold,
+      troopGoldCost,
+      popGoldCost,
       salaryCost,
-      netGold: grossGold - salaryCost,
+      totalGoldOut,
+      netGold: grossGold - totalGoldOut,
+      annualGoldOut: totalGoldOut * 12,
       grossFood,
+      troopFoodCost,
+      popFoodCost,
       totalUpkeep,
       netFood: grossFood - totalUpkeep,
+      annualFoodOut: totalUpkeep * 12,
+      totalPop,
+      totalTroops,
       totalTech,
       cabinet: cab
     };

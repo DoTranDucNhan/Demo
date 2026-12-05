@@ -1015,9 +1015,11 @@ const MapRenderer = {
     ctx.fillStyle = c.tier === 1 || isSelected ? "#fde047" : "#f5efe4";
     ctx.fillText(nameUpper, 0, yBase + 1);
 
-    // Thẻ quân số bên dưới tên thành (VD: 👥 22,000)
+    // Thẻ quân số bên dưới tên thành (VD: 👥 3,2 vạn hoặc 👥 8.500)
     if (showTroopPill) {
-      const tStr = canSee ? `👥 ${troops.toLocaleString("en-US")}` : `👥 ~${(Math.round(troops / 500) * 500).toLocaleString("en-US")}`;
+      const tStr = canSee
+        ? `👥 ${GameEngine.formatVan(troops)}`
+        : `👥 ~${GameEngine.formatVan(Math.round(troops / 500) * 500)}`;
       ctx.font = "700 9.5px sans-serif";
       const bw = ctx.measureText(tStr).width + 10;
       const by = yBase + 6;

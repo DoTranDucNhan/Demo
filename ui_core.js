@@ -306,17 +306,17 @@ const GameUI = {
 
     const est = this.estimateMonthlyNet();
     document.getElementById("lbl-gold-type").textContent = "VÀNG:";
-    document.getElementById("hud-gold").textContent = GameEngine.getActiveGold().toLocaleString("en-US");
+    document.getElementById("hud-gold").textContent = GameEngine.fmtGold(GameEngine.getActiveGold());
     const goldRateEl = document.getElementById("hud-gold-rate");
     if (goldRateEl) {
-      goldRateEl.textContent = `(${est.netGold >= 0 ? "+" : ""}${est.netGold.toLocaleString("en-US")}/tháng)`;
+      goldRateEl.textContent = `(${est.netGold >= 0 ? "+" : ""}${GameEngine.fmtGold(est.netGold)}/tháng)`;
       goldRateEl.className = `res-delta ${est.netGold >= 0 ? "pos" : "neg"}`;
     }
 
-    document.getElementById("hud-food").textContent = GameEngine.getActiveFood().toLocaleString("en-US");
+    document.getElementById("hud-food").textContent = GameEngine.fmtFood(GameEngine.getActiveFood());
     const foodRateEl = document.getElementById("hud-food-rate");
     if (foodRateEl) {
-      foodRateEl.textContent = `(${est.netFood >= 0 ? "+" : ""}${est.netFood.toLocaleString("en-US")}/tháng)`;
+      foodRateEl.textContent = `(${est.netFood >= 0 ? "+" : ""}${GameEngine.fmtFood(est.netFood)}/tháng)`;
       foodRateEl.className = `res-delta ${est.netFood >= 0 ? "pos" : "neg"}`;
     }
 
@@ -325,8 +325,8 @@ const GameUI = {
       : GameEngine.getTotalUnits(st.resources.personalUnits);
     document.getElementById("lbl-troop-type").textContent = isLord ? "QUÂN SỐ:" : "THÂN BINH:";
     document.getElementById("hud-troops").textContent = isLord
-      ? `${totalArmy.toLocaleString("en-US")} / ${est.capTroops.toLocaleString("en-US")}`
-      : totalArmy.toLocaleString("en-US");
+      ? `${GameEngine.fmtTroops(totalArmy)} / ${GameEngine.formatVan(est.capTroops)}`
+      : GameEngine.fmtTroops(totalArmy);
 
     const avgOrder =
       myCities.length > 0
@@ -469,7 +469,7 @@ const GameUI = {
         <div class="royal-kv-table">
           <div class="r-kv">
             <span>Dân số:</span>
-            <strong>${city.population.toLocaleString("en-US")}</strong>
+            <strong>${GameEngine.fmtPop(city.population)}</strong>
           </div>
           <div class="r-kv">
             <span>Thuế suất:</span>
@@ -485,7 +485,7 @@ const GameUI = {
           </div>
           <div class="r-kv">
             <span>Đồn trú:</span>
-            <strong>${canSee ? `${totalTroops.toLocaleString("en-US")} quân (Thủ ${city.defense})` : "??? (Cần Do thám)"}</strong>
+            <strong>${canSee ? `${GameEngine.fmtTroops(totalTroops)} (Thủ ${city.defense})` : "??? (Cần Do thám)"}</strong>
           </div>
           <div class="r-kv r-kv-buildings">
             <span>Công trình:</span>
@@ -817,12 +817,14 @@ const GameUI = {
             <button type="button" class="btn-ink btn-xs" data-batch-tax="high">Thuế Cao</button>
           </div>
         </div>
-        <div class="stat-grid-2" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin-bottom:0">
-          <div class="mini-stat"><span>Thu thuế / tháng</span><strong style="color:#fde047">+${eco.grossGold.toLocaleString("en-US")} V</strong></div>
-          <div class="mini-stat"><span>Bổng lộc quan chức</span><strong style="color:#fca5a5">-${eco.salaryCost.toLocaleString("en-US")} V</strong></div>
-          <div class="mini-stat"><span>Vàng ròng / tháng</span><strong style="color:${eco.netGold >= 0 ? "#86efac" : "#f87171"}">${eco.netGold >= 0 ? "+" : ""}${eco.netGold.toLocaleString("en-US")} V</strong></div>
-          <div class="mini-stat"><span>Thu lương / tháng</span><strong style="color:#86efac">+${eco.grossFood.toLocaleString("en-US")} L</strong></div>
-          <div class="mini-stat"><span>Nuôi quân / tháng</span><strong style="color:#fca5a5">-${eco.totalUpkeep.toLocaleString("en-US")} L</strong></div>
+        <div class="stat-grid-2" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:0">
+          <div class="mini-stat"><span>Thu thuế / tháng</span><strong style="color:#fde047">+${GameEngine.fmtGold(eco.grossGold)}</strong></div>
+          <div class="mini-stat" title="Quân hướng (${GameEngine.fmtGold(eco.troopGoldCost)}) + Hành chính dân sự (${GameEngine.fmtGold(eco.popGoldCost)}) + Bổng lộc (${GameEngine.fmtGold(eco.salaryCost)})"><span>Chi vàng (Binh + Dân + Quan)</span><strong style="color:#fca5a5">-${GameEngine.fmtGold(eco.totalGoldOut)}/th • -${GameEngine.fmtGold(eco.annualGoldOut)}/năm</strong></div>
+          <div class="mini-stat"><span>Vàng ròng / tháng</span><strong style="color:${eco.netGold >= 0 ? "#86efac" : "#f87171"}">${eco.netGold >= 0 ? "+" : ""}${GameEngine.fmtGold(eco.netGold)}</strong></div>
+          <div class="mini-stat"><span>Thu lương / tháng</span><strong style="color:#86efac">+${GameEngine.fmtFood(eco.grossFood)}</strong></div>
+          <div class="mini-stat" title="Quân lương (${GameEngine.fmtFood(eco.troopFoodCost)}) + Dân thực (${GameEngine.fmtFood(eco.popFoodCost)})"><span>Tiêu lương (Binh + Dân)</span><strong style="color:#fca5a5">-${GameEngine.fmtFood(eco.totalUpkeep)}/th • -${GameEngine.fmtFood(eco.annualFoodOut)}/năm</strong></div>
+          <div class="mini-stat"><span>Lương ròng / tháng</span><strong style="color:${eco.netFood >= 0 ? "#86efac" : "#f87171"}">${eco.netFood >= 0 ? "+" : ""}${GameEngine.fmtFood(eco.netFood)}</strong></div>
+          <div class="mini-stat"><span>Tổng Dân &amp; Binh</span><strong style="color:#e7cba0">${GameEngine.fmtPop(eco.totalPop)} • ${GameEngine.fmtTroops(eco.totalTroops)}</strong></div>
           <div class="mini-stat"><span>Khoa kỹ / tháng</span><strong style="color:#5eead4">+${eco.totalTech} điểm</strong></div>
         </div>
       </div>

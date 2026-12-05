@@ -1482,5 +1482,30 @@ const GameEngine = {
     return Object.values(this.state.characters).filter(
       (c) => c.alive && c.appeared && (c.faction === "player_faction" || c.faction === "player_retinue" || c.id === this.state.playerId)
     );
+  },
+
+  /* ---------------- QUY ĐỔI ĐƠN VỊ CỔ PHONG (10.000 = 1 VẠN) ---------------- */
+  formatVan(num, unit = "") {
+    const n = Math.round(Number(num) || 0);
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    if (abs >= 10000) {
+      const v = abs / 10000;
+      const vStr = (v >= 100 ? Math.round(v).toString() : parseFloat(v.toFixed(2)).toString()).replace(".", ",");
+      return `${sign}${vStr} vạn${unit ? " " + unit : ""}`;
+    }
+    return `${sign}${abs.toLocaleString("vi-VN")}${unit ? " " + unit : ""}`;
+  },
+  fmtGold(num) {
+    return this.formatVan(num, "lượng");
+  },
+  fmtFood(num) {
+    return this.formatVan(num, "thạch");
+  },
+  fmtTroops(num) {
+    return this.formatVan(num, "quân");
+  },
+  fmtPop(num) {
+    return this.formatVan(num, "dân");
   }
 };
