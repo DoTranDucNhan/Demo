@@ -545,41 +545,137 @@ const GameEngine = {
       }
     }
 
-    // 2. Nạp 144 Thành trì & Quan ải
+    // 2. Nạp 144 Thành trì & Quan ải với QUÂN LỰC & CƠ CẤU BINH CHỦNG TƯƠNG ỨNG LỊCH SỬ NĂM 189 SCN
+    const HISTORICAL_CITY_TROOPS = {
+      // Tư Lệ (Đổng Trác — nắm Cấm quân & Thiết kỵ Tây Lương mạnh nhất năm 189)
+      lac_duong: 32000, truong_an: 24000, ho_lao_quan: 12000, dong_quan: 10500, ham_coc_quan: 8500,
+      vu_quan: 5800, ha_dong: 7200, ha_noi: 6800, hoang_nong: 6500, phu_phong: 7500, phung_duc: 6200, kinh_trieu: 4500,
+      // Ký Châu (Viên Thiệu ở Nam Bì & Hàn Phức ở Nghiệp Thành — Hà Bắc giàu mạnh)
+      nam_pi: 18500, nghiep_thanh: 16500, tin_do: 7200, cu_loc: 6800, thanh_ha: 6500,
+      ha_gian: 6200, trung_son: 6000, thuong_son: 5800, trieu_quoc: 5600, gioi_kieu: 5200, o_sao: 4200,
+      // Dự Châu & Nam Dương (Viên Thuật thế gia danh môn)
+      nam_duong: 17000, nhu_nam: 11500, tho_xuan: 12000, hua_xuong: 7800, dinh_xuyen: 6200,
+      tran_quan: 5800, tieu_quan: 5400, luong_quoc: 5200, lo_quan: 4800,
+      // Duyện Châu (Tào Tháo mới khởi binh tại Trần Lưu ~8.500 tinh binh)
+      tran_luu: 8500, boc_duong: 7600, quan_do: 5500, bach_ma: 4600, dien_tan: 4200,
+      dong_quan_dc: 5800, son_duong: 5200, nhiem_thanh: 4600, te_bac: 4800, thai_son: 4800,
+      // Thanh Châu (Lưu Bị tại Bình Nguyên quân ít tướng mạnh; Khổng Dung tại Bắc Hải)
+      lam_truy: 9200, binh_nguyen: 5500, bac_hai: 6200, te_quoc: 5400, dong_lai: 4800, nhac_an: 4500,
+      // Từ Châu (Đào Khiêm)
+      ha_bi: 11500, banh_thanh: 9200, tieu_bai: 4800, lang_gia: 6000, quang_lang: 6800, dong_hai: 5400,
+      // U Châu (Công Tôn Toản Bạch Mã Nghĩa Tòng, Lưu Ngu, Công Tôn Độ Liêu Đông)
+      bac_binh: 14500, ke_thanh: 11000, lieu_dong: 9500, trac_quan: 6000, ngu_duong: 6500,
+      lieu_tay: 5800, son_hai_quan: 6200, cu_dung_quan: 5600, thuong_coc: 5000, dai_quan: 4800,
+      // Tinh Châu (Trương Dương — Thiết kỵ Sơn Tây)
+      tan_duong: 10500, thuong_dang: 6800, ho_quan: 5500, nhan_mon: 6400, nhan_mon_quan: 6000,
+      tay_ha: 5200, van_trung: 4800, dinh_tuong: 4600, ngu_nguyen: 3600,
+      // Lương Châu (Mã Đằng & Hàn Toại — Thiết kỵ Tây Lương)
+      vu_uy: 15000, kim_thanh: 10500, thien_thuy: 9500, tay_binh: 7800, an_dinh: 6800,
+      truong_dich: 5800, tuu_tuyen: 4800, don_hoang: 4200, vu_do: 4600, ky_son: 4400, tran_thuong: 4800, nhai_dinh: 4200,
+      // Ích Châu (Lưu Yên Thiên Phủ Chi Quốc & Trương Lỗ ở Hán Trung)
+      thanh_do: 17500, han_trung: 12000, giang_chau: 8500, vinh_an: 7200, kiem_cac: 6500,
+      duong_binh_quan: 5800, tu_dong: 6200, quang_han: 6000, ba_tay: 5800, kien_ninh: 6500, van_nam: 5800, viet_tuan: 4800, thuong_dung: 4600,
+      // Kinh Châu (Lưu Biểu thủy quân hùng hậu; Tôn Kiên ở Trường Sa)
+      tuong_duong: 18500, giang_lang: 13500, giang_ha: 10500, truong_sa: 12000,
+      xich_bich: 5800, vu_lang: 6200, linh_lang: 5600, que_duong: 5400, tan_da: 4800, mach_thanh: 4200,
+      // Dương Châu (Lưu Do, Vương Lãng — Giang Đông)
+      kien_nghiep: 11500, hop_phi: 8200, nhu_tu_khau: 5800, sai_tang: 8500, du_chuong: 7800,
+      ngo_quan: 8200, coi_ke: 7600, lu_giang: 6800, dan_duong: 6400, ba_duong: 5600, kien_an_dc: 5200,
+      // Giao Châu (Sĩ Nhiếp — Lĩnh Nam)
+      long_bien: 9000, phien_ngung: 7800, thuong_ngo: 5200, uat_lam: 4600, hop_pho: 4400, giao_chi: 4200, cuu_chan: 3600, nhat_nam: 2800
+    };
+
+    const factionPowerScale = {
+      dong_trac: 1.32, vien_thieu: 1.18, vien_thuat: 1.12, luu_bieu: 1.14, luu_yen: 1.12,
+      ma_dang: 1.15, cong_ton_toan: 1.12, han_phuc: 1.08, ton_kien: 1.05, tao_thao: 0.95,
+      luu_bi: 0.85, han_trieu: 0.75
+    };
+    const cavFactions = new Set(["dong_trac", "ma_dang", "cong_ton_toan", "truong_duong"]);
+    const navFactions = new Set(["ton_kien", "luu_bieu", "luu_do", "si_nhiep"]);
+    const factionTotalTroops = {};
+
     for (const c of CITIES_DATA) {
-      const tierMult = c.tier === 1 ? 3.2 : c.tier === 2 ? 2.1 : c.tier === 3 ? 1.35 : 0.85;
-      const baseTroops = c.tier === 1 ? 9500 : c.tier === 2 ? 5200 : c.tier === 3 ? 2800 : c.isPass ? 2400 : 1350;
-      const maxDef = c.tier === 1 ? 1000 : c.tier === 2 ? 700 : c.isPass ? 850 : c.tier === 3 ? 480 : 320;
-      const isNorth = ["luong_chau", "tinh_chau", "u_chau"].includes(c.province);
+      const fScale = factionPowerScale[c.owner] || 1.0;
+      const defaultTroops =
+        c.tier === 1
+          ? 24000
+          : c.tier === 2
+            ? Math.round(10500 * fScale)
+            : c.tier === 3
+              ? Math.round(4600 * fScale)
+              : c.isPass
+                ? Math.round(3600 * fScale)
+                : Math.round(1800 * fScale);
+      const totalTroops = HISTORICAL_CITY_TROOPS[c.id] || defaultTroops;
+
+      // Dân số tỷ lệ thực tế với vị thế lịch sử & quân lực của thành
+      const popBase =
+        c.id === "lac_duong"
+          ? 380000
+          : c.id === "truong_an"
+            ? 320000
+            : Math.round(Math.max(42000, totalTroops * 11.5 + (5 - c.tier) * 28000));
+
+      const maxDef = c.tier === 1 ? 1100 : c.tier === 2 ? 750 : c.isPass ? 900 : c.tier === 3 ? 500 : 340;
+      const isNorth = cavFactions.has(c.owner) || ["luong_chau", "tinh_chau", "u_chau"].includes(c.province);
+      const isSouthNaval = c.isNaval && (navFactions.has(c.owner) || ["duong_chau", "kinh_chau", "giao_chau"].includes(c.province));
+      const isBaShu = c.province === "ich_chau";
+
+      let rInf = 0.46, rCav = 0.22, rArc = 0.22, rNav = 0, rSiege = c.tier <= 2 || c.isPass ? 0.06 : 0.02;
+      if (isNorth) {
+        rInf = 0.36; rCav = 0.40; rArc = 0.18; rNav = c.isNaval ? 0.02 : 0; rSiege = 0.04;
+      } else if (isSouthNaval) {
+        rInf = 0.36; rCav = 0.08; rArc = 0.24; rNav = 0.28; rSiege = 0.04;
+      } else if (isBaShu) {
+        rInf = 0.44; rCav = 0.12; rArc = 0.32; rNav = c.isNaval ? 0.08 : 0; rSiege = 0.04;
+      } else if (c.isNaval) {
+        rInf = 0.42; rCav = 0.16; rArc = 0.22; rNav = 0.16; rSiege = 0.04;
+      }
+      const rSum = rInf + rCav + rArc + rNav + rSiege;
+      const uCav = Math.round((totalTroops * rCav) / rSum);
+      const uArc = Math.round((totalTroops * rArc) / rSum);
+      const uNav = Math.round((totalTroops * rNav) / rSum);
+      const uSiege = Math.round((totalTroops * rSiege) / rSum);
+      const uInf = Math.max(100, totalTroops - uCav - uArc - uNav - uSiege);
+
+      factionTotalTroops[c.owner] = (factionTotalTroops[c.owner] || 0) + (uInf + uCav + uArc + uNav + uSiege);
+
       state.cities[c.id] = {
         ...c,
         links: [...c.links],
         governorId: null,
-        population: Math.round(68000 * tierMult),
+        population: popBase,
         publicOrder: c.owner === "dong_trac" ? 58 : 74,
         security: c.owner === "dong_trac" ? 64 : 76,
         taxRate: "normal",
         defense: maxDef,
         maxDefense: maxDef,
         buildings: {
-          farm: c.tier <= 2 ? 3 : 2,
-          market: c.tier <= 2 ? 3 : 2,
-          barracks: c.tier <= 2 ? 3 : c.isPass ? 3 : 1,
+          farm: c.tier === 1 ? 4 : c.tier === 2 ? 3 : 2,
+          market: c.tier === 1 ? 4 : c.tier === 2 ? 3 : 2,
+          barracks: c.tier === 1 ? 4 : c.tier === 2 || c.isPass ? 3 : 1,
           wall: c.isPass || c.tier === 1 ? 4 : c.tier === 2 ? 3 : 1,
           academy: c.tier === 1 ? 3 : c.tier === 2 ? 2 : 1,
           forge: c.tier <= 2 ? 2 : 1
         },
         units: {
-          infantry: Math.round(baseTroops * 0.52),
-          cavalry: Math.round(baseTroops * (isNorth ? 0.3 : 0.14)),
-          archer: Math.round(baseTroops * 0.2),
-          navy: c.isNaval ? Math.round(baseTroops * 0.16) : 0,
-          siege: c.tier <= 2 ? Math.round(baseTroops * 0.04) : 0
+          infantry: uInf,
+          cavalry: uCav,
+          archer: uArc,
+          navy: uNav,
+          siege: uSiege
         },
         autoMode: "off",
         scoutedUntil: 0,
         marketFactor: 1.0
       };
+    }
+
+    // Đồng bộ quốc khố & lương thảo khởi đầu theo đúng quy mô quân lực lịch sử của từng phe
+    for (const [fid, fac] of Object.entries(state.factions)) {
+      const fTroops = factionTotalTroops[fid] || 0;
+      fac.gold = Math.max(fac.gold, Math.round(fTroops * 0.16));
+      fac.food = Math.max(fac.food, Math.round(fTroops * 0.48));
     }
 
     // 3. Nạp Danh tướng lịch sử
