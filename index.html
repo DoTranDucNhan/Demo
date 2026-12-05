@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tam Quốc Đế Vương: Khởi Nghiệp Loạn Thế — Grand Strategy RPG 13 Châu</title>
+  <meta name="description" content="Game chiến thuật đại quy mô Tam Quốc Đế Vương: Khởi Nghiệp Loạn Thế. Khởi đầu từ hai bàn tay trắng năm 189, chiêu mộ danh tướng, xây dựng gia tộc kế thừa và thống nhất 13 Châu Trung Nguyên." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ==================== MÀN HÌNH KHỞI ĐẦU (START SCREEN) ==================== -->
+  <section id="start-screen" class="start-screen active" aria-label="Màn hình khởi tạo nhân vật">
+    <div class="start-backdrop-ink"></div>
+    <div class="start-container">
+      <header class="start-header">
+        <div class="imperial-seal" aria-hidden="true">천명<br/><span>THIÊN MỆNH</span></div>
+        <div class="start-title-group">
+          <p class="start-era-sub">ĐÔNG HÁN MẠT NIÊN • NĂM TRUNG BÌNH NGUYÊN NIÊN (189 SCN)</p>
+          <h1>TAM QUỐC ĐẾ VƯƠNG</h1>
+          <h2 class="start-subtitle">KHỞI NGHIỆP LOẠN THẾ — THẬP TAM CHÂU ĐẠI CHIẾN LƯỢC</h2>
+        </div>
+      </header>
+
+      <div class="start-grid">
+        <!-- Cột trái: Chân dung xem trước & Thông tin cơ bản -->
+        <div class="start-card start-profile-panel">
+          <h3 class="panel-heading"><span>壹</span> Lập Danh Thiên Hạ</h3>
+          <div class="start-avatar-showcase">
+            <div id="start-portrait-preview" class="portrait-frame quality-epic size-xl"></div>
+            <div class="start-avatar-meta">
+              <div id="start-preview-fullname" class="preview-name">Lý Thiên Mệnh • Tử Minh</div>
+              <div id="start-preview-age-role" class="preview-sub">20 tuổi • Bạch Y Du Hiệp</div>
+              <div id="start-preview-stats" class="preview-stat-pills"></div>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inp-surname">Họ (Tính)</label>
+              <input type="text" id="inp-surname" maxlength="12" value="Lý" placeholder="VD: Lưu, Tào, Trần..." />
+            </div>
+            <div class="form-group">
+              <label for="inp-givenname">Tên (Danh)</label>
+              <input type="text" id="inp-givenname" maxlength="16" value="Thiên Mệnh" placeholder="VD: Huyền Đức..." />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inp-courtesy">Biểu Tự</label>
+              <div class="input-with-btn">
+                <input type="text" id="inp-courtesy" maxlength="14" value="Tử Minh" placeholder="VD: Vân Trường..." />
+                <button type="button" id="btn-random-name" class="btn-ink btn-sm" title="Ngẫu nhiên Họ Tên & Tự">🎲 Ngẫu nhiên</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Giới Tính</label>
+              <div class="segmented-control" id="gender-selector">
+                <button type="button" class="seg-btn active" data-gender="M">Nam Nhân</button>
+                <button type="button" class="seg-btn" data-gender="F">Nữ Kiệt</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="inp-birthyear">
+              Năm Sinh: <strong id="lbl-birthyear">169 SCN</strong>
+              <span class="muted-note">(Khởi đầu năm 189: <strong id="lbl-start-age">20</strong> tuổi)</span>
+            </label>
+            <input type="range" id="inp-birthyear" min="165" max="173" value="169" class="gold-slider" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="sel-start-province">Châu Khởi Đầu (13 Châu)</label>
+              <select id="sel-start-province" class="ink-select"></select>
+            </div>
+            <div class="form-group">
+              <label for="sel-start-city">Thành / Quan Ải Đặt Chân</label>
+              <select id="sel-start-city" class="ink-select"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải: Chọn Xuất thân tay trắng & Khởi hành -->
+        <div class="start-card start-origin-panel">
+          <h3 class="panel-heading"><span>貳</span> Chọn Xuất Thân Tay Trắng</h3>
+          <div id="origin-cards" class="origin-grid">
+            <div class="origin-card selected" data-origin="wanderer">
+              <div class="origin-card-top">
+                <span class="origin-badge">VÕ HIỆP</span>
+                <h4>Bạch Y Du Hiệp</h4>
+              </div>
+              <p>Một thanh kiếm cùn hành tẩu giang hồ, lấy nghĩa khí kết giao hào kiệt bốn phương.</p>
+              <ul class="origin-bonuses">
+                <li>+16 Võ Lực, +12 Thống Soái</li>
+                <li>Khởi đầu: 140 Vàng • 40 Thân binh • Thiết Kiếm</li>
+                <li>Đặc kỹ: <strong>Đơn Kỵ Đột Kích</strong> (+Sát thương đấu tướng & đột phá)</li>
+              </ul>
+            </div>
+
+            <div class="origin-card" data-origin="scholar">
+              <div class="origin-card-top">
+                <span class="origin-badge jade">NHO SĨ</span>
+                <h4>Hàn Môn Nho Sinh</h4>
+              </div>
+              <p>Đọc vạn quyển sách nơi lều tranh, ôm chí bình thiên hạ bằng mưu lược và tài hùng biện.</p>
+              <ul class="origin-bonuses">
+                <li>+16 Trí Tuệ, +14 Mị Lực, +12 Chính Trị</li>
+                <li>Khởi đầu: 180 Vàng • 60 Khoa kỹ • Trúc Giản Binh Thư</li>
+                <li>Đặc kỹ: <strong>Khẩu Tài Thuyết Khách</strong> (+Tỷ lệ chiêu mộ & Tam Cố Thảo Lư)</li>
+              </ul>
+            </div>
+
+            <div class="origin-card" data-origin="merchant">
+              <div class="origin-card-top">
+                <span class="origin-badge gold">THƯƠNG ĐẠO</span>
+                <h4>Tiểu Thương Nhân</h4>
+              </div>
+              <p>Thông thuộc đường buôn 13 Châu, tích cóp thiên kim chiêu binh mãi mã dựng đại nghiệp.</p>
+              <ul class="origin-bonuses">
+                <li>+15 Chính Trị, +10 Trí Tuệ, +10 Mị Lực</li>
+                <li>Khởi đầu: 850 Vàng • 150 Lương thảo • Xe Hàng Lớn</li>
+                <li>Đặc kỹ: <strong>Thương Đạo Tinh Thông</strong> (+25% lợi nhuận buôn bán & thuế phố)</li>
+              </ul>
+            </div>
+
+            <div class="origin-card" data-origin="noble">
+              <div class="origin-card-top">
+                <span class="origin-badge crimson">THẾ GIA</span>
+                <h4>Hậu Duệ Sa Sút</h4>
+              </div>
+              <p>Dòng dõi công hầu thời Hán nay gia đạo suy vi, chỉ còn tấm danh vọng khiến thiên hạ nể trọng.</p>
+              <ul class="origin-bonuses">
+                <li>+260 Uy Danh, +14 Mị Lực, +10 Thống Soái</li>
+                <li>Khởi đầu: 280 Vàng • 25 Thân binh • Gia Truyền Ngọc Bội</li>
+                <li>Đặc kỹ: <strong>Danh Môn Vọng Tộc</strong> (+Trung thành thuộc hạ & dễ kết minh)</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="start-lore-box">
+            <strong>Bối cảnh năm 189:</strong> Hán Linh Đế băng hà, Đổng Trác dẫn thiết kỵ Tây Lương tiến vào Lạc Dương phế lập Thiên Tử, cho quân cướp bóc tàn bạo. Mười ba châu khói lửa ngút trời, quần hùng rục rịch cát cứ. Từ hai bàn tay trắng, ngài sẽ làm lãng khách hành hiệp, đầu quân chờ thời, hay tự dựng cờ khởi nghĩa thống nhất giang sơn?
+          </div>
+
+          <div class="start-actions">
+            <button type="button" id="btn-start-game" class="btn-imperial btn-lg">
+              ⚔️ BƯỚC VÀO LOẠN THẾ (NĂM 189)
+            </button>
+            <button type="button" id="btn-continue-save" class="btn-ink">
+              📜 Tiếp Tục Save Gần Nhất
+            </button>
+            <button type="button" id="btn-open-load-start" class="btn-ink">
+              📂 Quản Lý / Nhập File JSON
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== GIAO DIỆN CHÍNH (GAME WORKSPACE) ==================== -->
+  <div id="game-app" class="game-app hidden">
+    <!-- TOP HUD -->
+    <header id="top-hud" class="top-hud">
+      <!-- Nhân vật chính -->
+      <div class="hud-ruler-box" id="hud-ruler-click" title="Xem Hồ Sơ Nhân Vật Chính">
+        <div id="hud-ruler-portrait" class="portrait-frame quality-epic size-sm"></div>
+        <div class="hud-ruler-info">
+          <div class="hud-name-line">
+            <span id="hud-ruler-name" class="hud-ruler-name">Lý Thiên Mệnh</span>
+            <span id="hud-generation-badge" class="gen-badge">Đời 1</span>
+          </div>
+          <div class="hud-title-line">
+            <span id="hud-ruler-title" class="hud-title-tag">Bạch Y Du Hiệp</span>
+            <span class="hud-dot">•</span>
+            <span id="hud-ruler-age">20 tuổi</span>
+            <span class="hud-dot">•</span>
+            <span id="hud-faction-label" class="hud-faction-tag">Tự Do Lãng Khách</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thanh tài nguyên -->
+      <div class="hud-resources" aria-label="Tài nguyên quốc gia và cá nhân">
+        <div class="res-pill" title="Ngân lượng (Vàng cá nhân / Quốc khố)">
+          <span class="res-icon gold">🪙</span>
+          <div class="res-text">
+            <span class="res-label" id="lbl-gold-type">Ngân Lượng</span>
+            <strong id="hud-gold">140</strong>
+          </div>
+        </div>
+        <div class="res-pill" title="Lương thảo dự trữ và biến động hàng tháng">
+          <span class="res-icon jade">🌾</span>
+          <div class="res-text">
+            <span class="res-label">Lương Thực</span>
+            <strong id="hud-food">100</strong>
+          </div>
+        </div>
+        <div class="res-pill" title="Thân binh đi theo / Tổng đại quân các thành">
+          <span class="res-icon crimson">⚔️</span>
+          <div class="res-text">
+            <span class="res-label" id="lbl-troop-type">Thân Binh</span>
+            <strong id="hud-troops">40</strong>
+          </div>
+        </div>
+        <div class="res-pill" title="Dân tâm trung bình trên lãnh thổ (hoặc Nhân vọng dân gian)">
+          <span class="res-icon">🏮</span>
+          <div class="res-text">
+            <span class="res-label">Dân Tâm</span>
+            <strong id="hud-order">70</strong>
+          </div>
+        </div>
+        <div class="res-pill" title="Uy danh thiên hạ — quyết định tước vị, chiêu mộ và truyền ngôi">
+          <span class="res-icon gold">👑</span>
+          <div class="res-text">
+            <span class="res-label">Uy Danh</span>
+            <strong id="hud-prestige">50</strong>
+          </div>
+        </div>
+        <div class="res-pill" title="Điểm Khoa kỹ để nghiên cứu Quốc sách">
+          <span class="res-icon jade">📜</span>
+          <div class="res-text">
+            <span class="res-label">Khoa Kỹ</span>
+            <strong id="hud-tech">20</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thời gian & Điều khiển -->
+      <div class="hud-time-controls">
+        <div class="time-display" id="hud-season-tooltip" title="Hiệu ứng 4 mùa">
+          <div id="hud-date-text" class="date-main">Năm 189 • Tháng 1</div>
+          <div id="hud-season-text" class="season-sub">🌸 Mùa Xuân (Tuyển quân +25%)</div>
+        </div>
+        <button type="button" id="btn-next-month" class="btn-imperial btn-turn" title="Kết thúc tháng hiện tại và chuyển sang tháng tiếp theo">
+          Qua Tháng ▶
+        </button>
+        <div class="hud-sys-btns">
+          <button type="button" id="btn-quick-save" class="icon-btn" title="Lưu nhanh (LocalStorage)">💾</button>
+          <button type="button" id="btn-open-save-modal" class="icon-btn" title="Lưu / Tải / Xuất Nhập File JSON">📂</button>
+          <button type="button" id="btn-toggle-audio" class="icon-btn active" title="Bật / Tắt Âm thanh Cổ phong">🔊</button>
+          <button type="button" id="btn-help-guide" class="icon-btn" title="Cẩm nang Đế Vương">❓</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- KHU VỰC 3 CỘT CHÍNH -->
+    <main id="main-workspace" class="main-workspace">
+      <!-- THANH MENU BÊN TRÁI (SIDEBAR) -->
+      <nav id="left-sidebar" class="left-sidebar" aria-label="Menu điều hành thiên hạ">
+        <button type="button" class="nav-item active" data-tab="map">
+          <span class="nav-glyph">🗺️</span>
+          <div class="nav-txt">
+            <strong>Bản Đồ 13 Châu</strong>
+            <small>Toàn cảnh Trung Nguyên</small>
+          </div>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="family">
+          <span class="nav-glyph">🏯</span>
+          <div class="nav-txt">
+            <strong>Bản Thân & Gia Tộc</strong>
+            <small>Hồ sơ • Vợ con • Kế thừa</small>
+          </div>
+          <span id="badge-family" class="nav-badge hidden">!</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="governance">
+          <span class="nav-glyph">⚖️</span>
+          <div class="nav-txt">
+            <strong>Nội Chính</strong>
+            <small>Công trình • Ủy nhiệm</small>
+          </div>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="recruit">
+          <span class="nav-glyph">🎎</span>
+          <div class="nav-txt">
+            <strong>Chiêu Mộ & Tướng</strong>
+            <small>Tại dã • Tửu quán • Tù binh</small>
+          </div>
+          <span id="badge-recruit" class="nav-badge hidden">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="military">
+          <span class="nav-glyph">🚩</span>
+          <div class="nav-txt">
+            <strong>Quân Sự & Hành Quân</strong>
+            <small>5 Binh chủng • Chinh phạt</small>
+          </div>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="diplomacy">
+          <span class="nav-glyph">🕵️</span>
+          <div class="nav-txt">
+            <strong>Ngoại Giao & Mật Thám</strong>
+            <small>Chư hầu • Gián điệp</small>
+          </div>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="court">
+          <span class="nav-glyph">🐉</span>
+          <div class="nav-txt">
+            <strong>Triều Chính & Quốc Sách</strong>
+            <small>Khoa kỹ • Xưng Vương/Đế</small>
+          </div>
+          <span id="badge-court" class="nav-badge hidden">!</span>
+        </button>
+
+        <!-- Tóm tắt vị trí & thân phận ở chân Sidebar -->
+        <div class="sidebar-status-card" id="sidebar-stage-card">
+          <div class="stage-header">LỘ TRÌNH BÁ NGHIỆP</div>
+          <div id="sidebar-stage-title" class="stage-name">Giai đoạn 1: Lãng Khách</div>
+          <p id="sidebar-stage-desc" class="stage-hint">Hành tẩu tích lũy Vàng, kết giao hào kiệt, đầu quân hoặc chiêu nghĩa binh chiếm Huyện thành.</p>
+          <div class="sidebar-loc-line">
+            📍 Đang ở: <strong id="sidebar-player-loc">Lạc Dương</strong>
+          </div>
+        </div>
+      </nav>
+
+      <!-- KHU VỰC TRUNG TÂM: BẢN ĐỒ 13 CHÂU + CÁC TRANG QUẢN LÝ -->
+      <section id="center-stage" class="center-stage">
+        <!-- LỚP BẢN ĐỒ TƯƠNG TÁC -->
+        <div id="map-view" class="map-view">
+          <!-- Thanh công cụ lọc bản đồ nổi phía trên -->
+          <div class="map-toolbar">
+            <div class="map-mode-group" role="group" aria-label="Bộ lọc hiển thị bản đồ">
+              <button type="button" class="map-filter-btn active" data-mode="faction">Phe Phái</button>
+              <button type="button" class="map-filter-btn" data-mode="province">13 Châu Quận</button>
+              <button type="button" class="map-filter-btn" data-mode="resource">Nguồn Lực & Quân</button>
+            </div>
+
+            <div class="map-search-box">
+              <input type="text" id="inp-map-search" placeholder="🔍 Tìm thành trì / quan ải (VD: Hổ Lao, Thành Đô)..." autocomplete="off" />
+              <div id="map-search-results" class="map-search-dropdown hidden"></div>
+            </div>
+
+            <div class="map-zoom-controls">
+              <button type="button" id="btn-locate-player" class="btn-ink btn-xs" title="Đưa camera về thành nhân vật chính đang đứng">🎯 Vị Trí Ta</button>
+              <button type="button" id="btn-zoom-in" class="btn-ink btn-xs" title="Phóng to bản đồ">＋</button>
+              <button type="button" id="btn-zoom-out" class="btn-ink btn-xs" title="Thu nhỏ bản đồ">－</button>
+              <button type="button" id="btn-zoom-reset" class="btn-ink btn-xs" title="Toàn cảnh 13 Châu">⟲</button>
+            </div>
+          </div>
+
+          <!-- Canvas Bản Đồ Trung Nguyên -->
+          <canvas id="world-map"></canvas>
+
+          <!-- Tooltip khi di chuột qua Thành trì -->
+          <div id="map-tooltip" class="map-tooltip hidden"></div>
+
+          <!-- Thanh hành động nhanh cho Lãng khách / Chư hầu ở góc dưới giữa -->
+          <div id="quick-action-dock" class="quick-action-dock"></div>
+
+          <!-- Mini-map góc dưới trái -->
+          <div class="minimap-wrapper">
+            <div class="minimap-header">
+              <span>THẬP TAM CHÂU ĐỒ</span>
+              <span id="minimap-zoom-lbl">100%</span>
+            </div>
+            <canvas id="mini-map" width="216" height="156"></canvas>
+          </div>
+
+          <!-- Chú giải cấp thành góc dưới phải bản đồ -->
+          <div class="map-legend">
+            <span><i class="leg-dot tier1"></i>Hoàng Thành</span>
+            <span><i class="leg-dot tier2"></i>Châu Phủ</span>
+            <span><i class="leg-dot tier3"></i>Quận Thành</span>
+            <span><i class="leg-dot tier4"></i>Huyện / Quan Ải</span>
+          </div>
+        </div>
+
+        <!-- LỚP PANEL CHỨC NĂNG ĐẦY ĐỦ (Khi chọn mục trên Sidebar ngoài Bản Đồ) -->
+        <div id="subpage-container" class="subpage-container hidden">
+          <div class="subpage-topbar">
+            <h2 id="subpage-title">Nội Chính Quốc Gia</h2>
+            <button type="button" id="btn-back-to-map" class="btn-ink btn-sm">🗺️ Quay Lại Bản Đồ 13 Châu</button>
+          </div>
+          <div id="subpage-body" class="subpage-body"></div>
+        </div>
+      </section>
+
+      <!-- BẢNG BÊN PHẢI: THÔNG TIN THÀNH TRÌ + SỬ KÝ THIÊN HẠ -->
+      <aside id="right-panel" class="right-panel">
+        <!-- Nửa trên: Chi tiết Thành / Quan ải đang chọn -->
+        <section id="city-inspector" class="city-inspector">
+          <div id="city-inspector-content"></div>
+        </section>
+
+        <!-- Nửa dưới: Sử Ký Thiên Hạ -->
+        <section id="chronicle-panel" class="chronicle-panel">
+          <div class="chronicle-header">
+            <h3>📖 Sử Ký Thiên Hạ</h3>
+            <div class="chronicle-filters" id="chronicle-filters">
+              <button type="button" class="chr-btn active" data-filter="all">Tất cả</button>
+              <button type="button" class="chr-btn" data-filter="war">Chiến sự</button>
+              <button type="button" class="chr-btn" data-filter="hero">Nhân vật</button>
+              <button type="button" class="chr-btn" data-filter="world">Lịch sử</button>
+            </div>
+          </div>
+          <div id="chronicle-list" class="chronicle-list"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ==================== HỆ THỐNG MODALS ==================== -->
+
+  <!-- 1. Modal Hồ Sơ Nhân Vật Chi Tiết -->
+  <div id="character-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="char-modal-title">
+    <div class="modal-window modal-xl">
+      <div class="modal-header">
+        <h3 id="char-modal-title">Hồ Sơ Danh Nhân Tam Quốc</h3>
+        <button type="button" class="modal-close" data-close="character-modal">✕</button>
+      </div>
+      <div id="character-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 2. Modal Trận Chiến Theo Hiệp (Battle Modal) -->
+  <div id="battle-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="battle-modal-title">
+    <div class="modal-window modal-battle">
+      <div class="modal-header battle-header-bar">
+        <h3 id="battle-modal-title">⚔️ Chiến Trường Trung Nguyên</h3>
+        <span id="battle-round-badge" class="round-pill">Hiệp 1 / 10</span>
+      </div>
+      <div id="battle-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 3. Modal Sự Kiện Lịch Sử / Tấu Chương / Nhiệm Vụ / Giao Thương -->
+  <div id="event-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
+    <div class="modal-window modal-md">
+      <div class="modal-header">
+        <h3 id="event-modal-title">📜 Chiếu Thư Thiên Hạ</h3>
+        <button type="button" id="event-modal-close" class="modal-close" data-close="event-modal">✕</button>
+      </div>
+      <div id="event-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 4. Modal Truyền Ngôi / Kế Thừa Thế Hệ -->
+  <div id="inheritance-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inherit-modal-title">
+    <div class="modal-window modal-lg">
+      <div class="modal-header crimson-bar">
+        <h3 id="inherit-modal-title">🕯️ Di Chiếu Truyền Ngôi — Kế Thừa Đại Nghiệp</h3>
+      </div>
+      <div id="inheritance-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 5. Modal Lưu / Tải / Xuất Nhập File JSON -->
+  <div id="save-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-modal-title">
+    <div class="modal-window modal-md">
+      <div class="modal-header">
+        <h3 id="save-modal-title">💾 Lưu Trữ & Khôi Phục Bá Nghiệp</h3>
+        <button type="button" class="modal-close" data-close="save-modal">✕</button>
+      </div>
+      <div id="save-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Input ẩn dùng để nhập file Save JSON -->
+  <input type="file" id="inp-import-json" accept=".json,application/json" class="hidden" />
+
+  <!-- Khối thông báo Toast cổ phong -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Nạp tuần tự các phân hệ Dữ liệu -> Engine -> Giao diện -->
+  <script src="data_map.js"></script>
+  <script src="data_generals.js"></script>
+  <script src="data_generals_2.js"></script>
+  <script src="data_events.js"></script>
+  <script src="engine.js"></script>
+  <script src="engine_governance.js"></script>
+  <script src="engine_court.js"></script>
+  <script src="engine_ai.js"></script>
+  <script src="ui.js"></script>
+  <script src="ui_map.js"></script>
+  <script src="ui_core.js"></script>
+  <script src="ui_pages.js"></script>
+  <script src="ui_modals.js"></script>
+</body>
+</html>

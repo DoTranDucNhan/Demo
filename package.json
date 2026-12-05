@@ -1,0 +1,11 @@
+{
+  "name": "tam-quoc-de-vuong",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tam Quốc Đế Vương: Khởi Nghiệp Loạn Thế — Grand Strategy RPG 13 Châu (HTML5, CSS3, Vanilla JS)",
+  "scripts": {
+    "dev": "node dev-server.js",
+    "start": "node dev-server.js",
+    "check": "for f in *.js; do node --check \"$f\" || exit 1; done && echo OK"
+  }
+}

@@ -1,0 +1,746 @@
+/* Tam Quốc Đế Vương — ui_pages.js: mở rộng GameUI
+   Trang Chiêu mộ, Quân sự, Ngoại giao & Triều chính */
+
+Object.assign(GameUI, {
+  renderRecruitPage(container) {
+    const st = GameEngine.state;
+    const allAppeared = Object.values(st.characters).filter((c) => c.alive && c.appeared);
+
+    const freeList = allAppeared.filter((c) => c.id !== st.playerId && c.faction === null && !c.isPrisonerOf);
+    const prisonerList = allAppeared.filter((c) => c.isPrisonerOf === "player");
+    const enemyList = allAppeared.filter(
+      (c) => c.id !== st.playerId && c.faction && c.faction !== "player_faction" && c.faction !== "player_retinue" && !c.isPrisonerOf
+    );
+    const myList = GameEngine.getPlayerGenerals();
+
+    let source = freeList;
+    if (this.recruitSubTab === "prisoner") source = prisonerList;
+    else if (this.recruitSubTab === "enemy") source = enemyList;
+    else if (this.recruitSubTab === "mine") source = myList;
+
+    // Áp dụng bộ lọc Châu, Phẩm chất, Tuổi tác, Từ khóa & Sắp xếp Võ/Trí/Chính
+    const f = this.recruitFilters;
+    const filtered = source.filter((c) => {
+      if (f.province !== "all" && c.province !== f.province) return false;
+      if (f.quality !== "all" && c.quality !== f.quality) return false;
+      const age = GameEngine.getAge(c);
+      if (f.ageGroup === "young" && age >= 30) return false;
+      if (f.ageGroup === "prime" && (age < 30 || age >= 50)) return false;
+      if (f.ageGroup === "old" && age < 50) return false;
+      if (f.q && !`${c.name} ${c.courtesy}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+      return true;
+    });
+
+    filtered.sort((a, b) => (b[f.sort] || 0) - (a[f.sort] || 0));
+
+    const myEnvoys = myList.filter((g) => GameEngine.getAge(g) >= 16);
+
+    container.innerHTML = `
+      <div class="tabs-bar">
+        <button type="button" class="tab-pill ${this.recruitSubTab === "free" ? "active" : ""}" data-rtab="free">🌿 Tướng Tự Do / Tại Dã (${freeList.length})</button>
+        <button type="button" class="tab-pill ${this.recruitSubTab === "tavern" ? "active" : ""}" data-rtab="tavern">🍶 Tửu Quán Tìm Kiếm</button>
+        <button type="button" class="tab-pill ${this.recruitSubTab === "prisoner" ? "active" : ""}" data-rtab="prisoner">⛓️ Tù Binh Đang Giam (${prisonerList.length})</button>
+        <button type="button" class="tab-pill ${this.recruitSubTab === "enemy" ? "active" : ""}" data-rtab="enemy">🕵️ Tướng Phe Địch (${enemyList.length})</button>
+        <button type="button" class="tab-pill ${this.recruitSubTab === "mine" ? "active" : ""}" data-rtab="mine">👑 Tướng Dưới Trướng (${myList.length})</button>
+      </div>
+
+      ${
+        this.recruitSubTab === "tavern"
+          ? this.renderTavernSubView()
+          : `
+        <div class="filter-strip">
+          <input type="text" id="flt-q" placeholder="🔍 Tên / Tự tướng..." value="${this.esc(f.q)}" />
+          <select id="flt-prov" class="ink-select">
+            <option value="all">Tất cả 13 Châu</option>
+            ${PROVINCES_DATA.map((p) => `<option value="${p.id}" ${f.province === p.id ? "selected" : ""}>${p.name}</option>`).join("")}
+          </select>
+          <select id="flt-qual" class="ink-select">
+            <option value="all">Mọi Phẩm chất</option>
+            <option value="legendary" ${f.quality === "legendary" ? "selected" : ""}>Huyền Thoại (Vàng)</option>
+            <option value="epic" ${f.quality === "epic" ? "selected" : ""}>Danh Tướng (Tím)</option>
+            <option value="rare" ${f.quality === "rare" ? "selected" : ""}>Tinh Anh (Lam)</option>
+            <option value="common" ${f.quality === "common" ? "selected" : ""}>Thường (Xám)</option>
+          </select>
+          <select id="flt-sort" class="ink-select">
+            <option value="war" ${f.sort === "war" ? "selected" : ""}>Xếp theo Võ Lực</option>
+            <option value="int" ${f.sort === "int" ? "selected" : ""}>Xếp theo Trí Tuệ</option>
+            <option value="pol" ${f.sort === "pol" ? "selected" : ""}>Xếp theo Chính Trị</option>
+            <option value="lead" ${f.sort === "lead" ? "selected" : ""}>Xếp theo Thống Soái</option>
+            <option value="cha" ${f.sort === "cha" ? "selected" : ""}>Xếp theo Mị Lực</option>
+          </select>
+          <select id="flt-age" class="ink-select">
+            <option value="all">Mọi Độ tuổi</option>
+            <option value="young" ${f.ageGroup === "young" ? "selected" : ""}>Trẻ tuổi (&lt; 30)</option>
+            <option value="prime" ${f.ageGroup === "prime" ? "selected" : ""}>Tráng niên (30–49)</option>
+            <option value="old" ${f.ageGroup === "old" ? "selected" : ""}>Lão tướng (50+)</option>
+          </select>
+          <div style="margin-left:auto;font-size:12px;color:var(--text-muted)">
+            Sứ giả thuyết khách:
+            <select id="sel-recruiter-envoy" class="ink-select">
+              ${myEnvoys.map((e) => `<option value="${e.id}">${this.esc(e.name)} (Mị ${e.cha}/Trí ${e.int})</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          ${
+            filtered
+              .slice(0, 48)
+              .map((c) => this.renderGeneralRecruitCard(c))
+              .join("") ||
+            `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Không có nhân vật nào khớp bộ lọc hiện tại. Khi qua các mốc năm lịch sử (190–245+), danh tướng thế hệ mới sẽ liên tục xuất thế!</p></div>`
+          }
+        </div>
+      `
+      }
+    `;
+
+    container.querySelectorAll("[data-rtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SoundEngine.playClick();
+        this.recruitSubTab = btn.dataset.rtab;
+        this.renderRecruitPage(container);
+      });
+    });
+
+    const bindFlt = (id, key) => {
+      const el = container.querySelector(id);
+      if (!el) return;
+      el.addEventListener(el.tagName === "INPUT" ? "input" : "change", () => {
+        this.recruitFilters[key] = el.value;
+        this.renderRecruitPage(container);
+      });
+    };
+    bindFlt("#flt-q", "q");
+    bindFlt("#flt-prov", "province");
+    bindFlt("#flt-qual", "quality");
+    bindFlt("#flt-sort", "sort");
+    bindFlt("#flt-age", "ageGroup");
+
+    // Nút hành động trên từng thẻ tướng
+    container.querySelectorAll("[data-rec-free]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const envoyId = container.querySelector("#sel-recruiter-envoy")?.value || GameEngine.state.playerId;
+        const r = GameEngine.recruitGeneral(btn.dataset.recFree, envoyId);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok && !r.partial ? "jade" : "gold");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-drink-char]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.interactWithChar(btn.dataset.drinkChar, "drink");
+        SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-pris-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.handlePrisoner(btn.dataset.char, btn.dataset.prisAct);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-enemy-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const spyId = container.querySelector("#sel-recruiter-envoy")?.value || GameEngine.state.playerId;
+        const targetChar = GameEngine.getChar(btn.dataset.char);
+        const r = GameEngine.runSpyMission(spyId, targetChar.cityId, btn.dataset.enemyAct, targetChar.id);
+        SoundEngine.playClick();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    const btnSearchTavern = container.querySelector("#btn-do-tavern-search");
+    if (btnSearchTavern) {
+      btnSearchTavern.addEventListener("click", () => {
+        const cityId = container.querySelector("#sel-tavern-city")?.value || GameEngine.state.playerLoc;
+        const r = GameEngine.tavernSearch(cityId);
+        SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    }
+  },
+
+  renderTavernSubView() {
+    const myCities = GameEngine.getPlayerCities();
+    const curCity = GameEngine.getCity(GameEngine.state.playerLoc);
+    const searchCities = myCities.length > 0 ? myCities : [curCity];
+    const localHeroes = Object.values(GameEngine.state.characters).filter(
+      (c) =>
+        c.id !== GameEngine.state.playerId &&
+        c.alive &&
+        c.appeared &&
+        c.faction === null &&
+        !c.isPrisonerOf &&
+        c.province === curCity?.province
+    );
+
+    return `
+      <div class="ink-card" style="margin-bottom:14px">
+        <h4>🍶 Tửu Lầu Anh Hùng Hội — Tìm Kiếm Hiền Tài Ẩn Dật</h4>
+        <p style="margin:0;font-size:12.5px;color:var(--text-muted)">
+          Đãi rượu hỏi thăm bô lão địa phương để phát hiện các danh sĩ ở ẩn và tăng mạnh Thân mật giúp chiêu mộ / Kết nghĩa Kim Lan / Cầu hôn dễ dàng hơn.
+        </p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <select id="sel-tavern-city" class="ink-select" style="max-width:260px">
+            ${searchCities
+              .filter(Boolean)
+              .map((c) => `<option value="${c.id}">${this.esc(c.name)} (${GameEngine.getProvinceMeta(c.province).name})</option>`)
+              .join("")}
+          </select>
+          <button type="button" id="btn-do-tavern-search" class="btn-gold">🍶 Mở Tiệc Tìm Nhân Tài (-50 Vàng)</button>
+        </div>
+      </div>
+      <h4 style="color:var(--border-gold);margin-bottom:10px">Danh Sĩ Tại Dã Đang Có Mặt Ở ${GameEngine.getProvinceMeta(curCity?.province).name} (${localHeroes.length}):</h4>
+      <div class="cards-grid">
+        ${localHeroes.map((c) => this.renderGeneralRecruitCard(c)).join("") || `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Chưa thấy danh sĩ tại châu này, hãy bấm "Mở Tiệc Tìm Nhân Tài" để dò hỏi tung tích ẩn sĩ!</p></div>`}
+      </div>
+    `;
+  },
+
+  renderGeneralRecruitCard(c) {
+    const eff = GameEngine.getEffectiveStats(c);
+    const prov = GameEngine.getProvinceMeta(c.province);
+    const fac = c.faction ? GameEngine.state.factions[c.faction] : null;
+    const cost = c.quality === "legendary" ? 260 : c.quality === "epic" ? 180 : 100;
+
+    let footer = "";
+    if (this.recruitSubTab === "free" || this.recruitSubTab === "tavern") {
+      const visitTag = (c.difficulty || 1) >= 2 ? ` (${c.visitCount || 0}/${c.difficulty} lần mời)` : "";
+      footer = `
+        <button type="button" class="btn-gold btn-xs" data-rec-free="${c.id}">📜 Chiêu Mộ${visitTag} (-${cost}V)</button>
+        <button type="button" class="btn-jade btn-xs" data-drink-char="${c.id}">🍶 Mời Rượu (-35V)</button>
+        <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
+      `;
+    } else if (this.recruitSubTab === "prisoner") {
+      footer = `
+        <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🤝 Thuyết Phục Hàng</button>
+        <button type="button" class="btn-jade btn-xs" data-pris-act="release" data-char="${c.id}">🕊️ Thả Về (+30 Uy)</button>
+        <button type="button" class="btn-imperial btn-xs" data-pris-act="execute" data-char="${c.id}">⚔️ Chém Đoạt Bảo</button>
+      `;
+    } else if (this.recruitSubTab === "enemy") {
+      footer = `
+        <button type="button" class="btn-ink btn-xs" data-enemy-act="sow_discord" data-char="${c.id}">🗣️ Ly Gián (-150V)</button>
+        <button type="button" class="btn-gold btn-xs" data-enemy-act="entice" data-char="${c.id}">💰 Chiêu Hàng (-240V)</button>
+        <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
+      `;
+    } else {
+      footer = `
+        <button type="button" class="btn-gold btn-xs" data-char-id="${c.id}">📜 Hồ Sơ / Ban Bảo Vật / Thuốc</button>
+        ${c.id !== GameEngine.state.playerId ? `<button type="button" class="btn-jade btn-xs" data-drink-char="${c.id}">🍶 Ban Yến (+Trung)</button>` : ""}
+      `;
+    }
+
+    return `
+      <div class="ink-card">
+        <div class="char-card-head">
+          ${this.renderAvatarBox(c, "md")}
+          <div class="char-card-info">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="char-card-name" data-char-id="${c.id}">${this.esc(c.name)} (${this.esc(c.courtesy)})</span>
+              <span class="quality-tag ${c.quality}">${this.qualityLabel(c.quality)}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-muted)">
+              ${GameEngine.getAge(c)} tuổi • ${prov.name} • ${fac ? `<strong style="color:${fac.color}">${this.esc(fac.name)}</strong>` : "Tại Dã"}
+            </div>
+            <div style="font-size:11px;color:#fcd34d">✨ ${this.esc(c.skill?.name || "Võ học")} • Thân mật: ${c.intimacy || 15}</div>
+          </div>
+        </div>
+        <div class="char-mini-bars">
+          <div><span>Võ</span><strong>${eff.war}</strong></div>
+          <div><span>Trí</span><strong>${eff.int}</strong></div>
+          <div><span>Chính</span><strong>${eff.pol}</strong></div>
+          <div><span>Thống</span><strong>${eff.lead}</strong></div>
+          <div><span>Mị</span><strong>${eff.cha}</strong></div>
+          <div><span>Trung</span><strong>${eff.loyalty}</strong></div>
+        </div>
+        <div class="card-footer-btns">${footer}</div>
+      </div>
+    `;
+  },
+
+  /* ---------------- SUBPAGE 4: QUÂN SỰ, 5 BINH CHỦNG & HÀNH QUÂN ---------------- */
+  renderMilitaryPage(container) {
+    const st = GameEngine.state;
+    const myCities = GameEngine.getPlayerCities();
+
+    if (st.stage === "wanderer") {
+      const pu = st.resources.personalUnits;
+      container.innerHTML = `
+        <div class="ink-card" style="margin-bottom:14px">
+          <h3>🛡️ Thân Binh & Nghĩa Quân Lãng Khách (${GameEngine.getTotalUnits(pu)} người)</h3>
+          <p style="margin:0;color:var(--text-muted)">Chiêu mộ nghĩa dũng đi theo dưới trướng. Khi đủ lực lượng (>= 80 quân), hãy chọn một Huyện thành nhỏ (Cấp 4) trên Bản Đồ để <strong>Dựng Cờ Khởi Nghĩa</strong>!</p>
+          <div class="stat-grid-2" style="margin-top:8px">
+            <div class="mini-stat"><span>🛡️ Bộ Binh</span><strong>${pu.infantry}</strong></div>
+            <div class="mini-stat"><span>🐎 Kỵ Binh</span><strong>${pu.cavalry}</strong></div>
+            <div class="mini-stat"><span>🏹 Cung Binh</span><strong>${pu.archer}</strong></div>
+            <div class="mini-stat"><span>⛵ Thủy Quân</span><strong>${pu.navy}</strong></div>
+          </div>
+          <div class="card-footer-btns">
+            <button type="button" class="btn-gold btn-sm" data-militia-buy="infantry">Tuyển +60 Bộ Binh</button>
+            <button type="button" class="btn-gold btn-sm" data-militia-buy="archer">Tuyển +40 Cung Binh</button>
+            <button type="button" class="btn-gold btn-sm" data-militia-buy="cavalry">Tuyển +30 Kỵ Binh</button>
+            <button type="button" class="btn-imperial btn-sm" data-act="open-uprising" data-city="${st.playerLoc}">🚩 Dựng Cờ Khởi Nghĩa Tại ${this.esc(GameEngine.getCity(st.playerLoc)?.name)}</button>
+          </div>
+        </div>
+      `;
+      container.querySelectorAll("[data-militia-buy]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ut = btn.dataset.militiaBuy;
+          const amt = ut === "infantry" ? 60 : ut === "archer" ? 40 : 30;
+          const r = GameEngine.recruitPersonalMilitia(ut, amt);
+          SoundEngine.playCoin();
+          this.toast(r.msg, r.ok ? "jade" : "crimson");
+          this.refreshAll();
+        });
+      });
+      return;
+    }
+
+    if (myCities.length === 0) {
+      container.innerHTML = `<div class="ink-card"><p style="margin:0">Ngài đang làm thuộc tướng, hãy tích lũy công trạng lên chức Thái Thú để nắm binh quyền một thành!</p></div>`;
+      return;
+    }
+
+    if (!this.milFromCityId || !myCities.some((c) => c.id === this.milFromCityId)) {
+      this.milFromCityId = myCities[0].id;
+    }
+    const fromCity = GameEngine.getCity(this.milFromCityId);
+    const generals = GameEngine.getPlayerGenerals().filter((g) => GameEngine.getAge(g) >= 16);
+
+    // Các thành địch trong phạm vi xuất chinh (1–3 chặng đường)
+    const enemyTargets = [];
+    for (const ec of Object.values(st.cities)) {
+      if (ec.owner === "player_faction") continue;
+      const path = GameEngine.getShortestPath(fromCity.id, ec.id);
+      if (path && path.length <= 4) {
+        enemyTargets.push({ city: ec, hops: path.length - 1 });
+      }
+    }
+    enemyTargets.sort((a, b) => a.hops - b.hops);
+
+    container.innerHTML = `
+      <div class="filter-strip">
+        <strong>Căn Cứ Quân Sự Đang Chọn:</strong>
+        <select id="sel-mil-city" class="ink-select">
+          ${myCities.map((c) => `<option value="${c.id}" ${c.id === fromCity.id ? "selected" : ""}>${this.esc(c.name)} — ${GameEngine.getTotalUnits(c.units).toLocaleString("vi-VN")} quân</option>`).join("")}
+        </select>
+        <span style="font-size:12px;color:var(--text-muted);margin-left:auto">
+          Khắc chế: 🐎 Kỵ &gt; 🛡️ Bộ &gt; 🏹 Cung &gt; 🐎 Kỵ • ⛵ Thủy x1.45 vùng sông • 🛞 Công thành x3 phá tường/ải
+        </span>
+      </div>
+
+      <h3 class="panel-heading" style="margin-bottom:10px"><span>壹</span> Tuyển Mộ 5 Binh Chủng Tại ${this.esc(fromCity.name)}</h3>
+      <div class="cards-grid" style="margin-bottom:18px">
+        ${Object.values(UNIT_TYPES)
+          .map(
+            (ut) => `
+          <div class="ink-card">
+            <div style="display:flex;justify-content:space-between">
+              <strong style="color:var(--border-gold)">${ut.icon} ${ut.name}</strong>
+              <span>Hiện có: <strong>${(fromCity.units[ut.id] || 0).toLocaleString("vi-VN")}</strong></span>
+            </div>
+            <p style="margin:0;font-size:11.5px;color:var(--text-muted)">${ut.desc}</p>
+            <div class="card-footer-btns">
+              <button type="button" class="btn-gold btn-xs" data-rec-unit="${ut.id}" data-amt="250">+250 quân</button>
+              <button type="button" class="btn-jade btn-xs" data-rec-unit="${ut.id}" data-amt="1000">+1.000 quân</button>
+            </div>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+
+      <div class="cards-grid">
+        <div class="ink-card">
+          <h4>⚔️ Xuất Chinh Phạt Địch (Từ ${this.esc(fromCity.name)})</h4>
+          ${
+            st.playerFactionId !== "player_faction"
+              ? `<p style="color:var(--text-muted)">Hãy Tạo Phản Cát Cứ trước để tự mình phát động chiến tranh mở cõi!</p>`
+              : `
+            <div class="form-group">
+              <label>Mục tiêu thành / quan ải địch (kèm số chặng tiếp tế lương):</label>
+              <select id="sel-atk-target" class="ink-select">
+                ${enemyTargets.map(({ city: ec, hops }) => `<option value="${ec.id}">${this.esc(ec.name)} (${GameEngine.state.factions[ec.owner]?.name}) — ${hops} chặng${ec.isPass ? " [Quan ải]" : ""}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Chủ Soái Thống Binh:</label>
+                <select id="sel-atk-cmd" class="ink-select">
+                  ${generals.map((g) => `<option value="${g.id}">${this.esc(g.name)} (Thống ${g.lead}/Võ ${g.war})</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Phó Tướng / Quân Sư:</label>
+                <select id="sel-atk-vice" class="ink-select">
+                  <option value="">-- Không cử Phó tướng --</option>
+                  ${generals.map((g) => `<option value="${g.id}">${this.esc(g.name)} (Trí ${g.int}/Võ ${g.war})</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Tỷ lệ xuất quân từ ${this.esc(fromCity.name)}:</label>
+              <select id="sel-atk-pct" class="ink-select">
+                <option value="0.5">50% Quân đồn trú (Giữ nửa quân thủ thành)</option>
+                <option value="0.75" selected>75% Đại quân chủ lực</option>
+                <option value="0.9">90% Dốc toàn lực quyết chiến</option>
+              </select>
+            </div>
+            <button type="button" id="btn-launch-campaign" class="btn-imperial">🥁 Nổi Trống Xuất Chinh!</button>
+          `
+          }
+        </div>
+
+        <div class="ink-card">
+          <h4>🚚 Điều Động Chuyển Quân Giữa Các Thành Phe Ta</h4>
+          <div class="form-group">
+            <label>Chuyển 50% binh lực từ ${this.esc(fromCity.name)} tới thành:</label>
+            <select id="sel-transfer-dst" class="ink-select">
+              ${myCities
+                .filter((c) => c.id !== fromCity.id)
+                .map((c) => `<option value="${c.id}">${this.esc(c.name)} (${GameEngine.getTotalUnits(c.units)} quân)</option>`)
+                .join("")}
+            </select>
+          </div>
+          <button type="button" id="btn-transfer-troops" class="btn-ink" ${myCities.length < 2 ? "disabled" : ""}>🚩 Điều Động Tiếp Viện</button>
+        </div>
+      </div>
+    `;
+
+    container.querySelector("#sel-mil-city").addEventListener("change", (e) => {
+      this.milFromCityId = e.target.value;
+      this.renderMilitaryPage(container);
+    });
+
+    container.querySelectorAll("[data-rec-unit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.recruitCityTroops(fromCity.id, btn.dataset.recUnit, Number(btn.dataset.amt));
+        if (r.ok) SoundEngine.playWarDrum();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    const btnAtk = container.querySelector("#btn-launch-campaign");
+    if (btnAtk) {
+      btnAtk.addEventListener("click", () => {
+        const targetId = container.querySelector("#sel-atk-target")?.value;
+        const cmdId = container.querySelector("#sel-atk-cmd")?.value;
+        const viceId = container.querySelector("#sel-atk-vice")?.value || null;
+        const pct = Number(container.querySelector("#sel-atk-pct")?.value || 0.75);
+        if (!targetId) return this.toast("Không có mục tiêu lân cận.", "crimson");
+        const r = GameEngine.startCampaignBattle(fromCity.id, targetId, cmdId, viceId, pct);
+        if (!r.ok) return this.toast(r.msg, "crimson");
+        SoundEngine.playWarDrum();
+        this.refreshAll();
+      });
+    }
+
+    const btnTr = container.querySelector("#btn-transfer-troops");
+    if (btnTr) {
+      btnTr.addEventListener("click", () => {
+        const dstId = container.querySelector("#sel-transfer-dst")?.value;
+        const r = GameEngine.transferCityTroops(fromCity.id, dstId, 0.5);
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    }
+  },
+
+  /* ---------------- SUBPAGE 5: NGOẠI GIAO & MẬT THÁM ---------------- */
+  renderDiplomacyPage(container) {
+    const st = GameEngine.state;
+    const myFac = st.factions.player_faction;
+    const activeFactions = Object.values(st.factions).filter((f) => f.alive && f.id !== "player_faction");
+    const spies = GameEngine.getPlayerGenerals().filter((g) => GameEngine.getAge(g) >= 16);
+    const enemyCities = Object.values(st.cities).filter((c) => c.owner !== "player_faction");
+
+    container.innerHTML = `
+      <div class="ink-card" style="margin-bottom:16px">
+        <h4>🕵️ Phái Mật Thám Tế Tác Sang Thành Địch</h4>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>Mật thám thực thi (Trí tuệ / Võ lực cao):</label>
+            <select id="sel-spy-agent" class="ink-select">
+              ${spies.map((s) => `<option value="${s.id}">${this.esc(s.name)} (Trí ${s.int} • Võ ${s.war})</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Thành địch mục tiêu:</label>
+            <select id="sel-spy-city" class="ink-select">
+              ${enemyCities.map((c) => `<option value="${c.id}" ${c.id === MapRenderer.selectedCityId ? "selected" : ""}>${this.esc(c.name)} (${st.factions[c.owner]?.name})</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="card-footer-btns">
+          <button type="button" class="btn-jade btn-sm" data-spy-m="scout">👁️ Do Thám Quân Số (60V)</button>
+          <button type="button" class="btn-ink btn-sm" data-spy-m="rumor">🗣️ Phao Tin Đồn Giảm Dân Tâm (120V)</button>
+          <button type="button" class="btn-gold btn-sm" data-spy-m="burn_food">🔥 Đốt Kho Lương Địch (160V)</button>
+          <button type="button" class="btn-imperial btn-sm" data-spy-m="assassinate">🗡️ Ám Sát Thái Thú Địch (280V - Rủi ro cao)</button>
+        </div>
+      </div>
+
+      <h3 class="panel-heading" style="margin-bottom:10px"><span>🌐</span> Bang Giao Chư Hầu Thiên Hạ (${activeFactions.length} Thế Lực)</h3>
+      ${!myFac ? `<p style="color:var(--text-muted)">Khi dựng cờ trở thành Chư hầu độc lập, ngài có thể Kết minh, Thông gia, Cống phẩm và Bức hàng các thế lực dưới đây.</p>` : ""}
+      <table class="ink-table">
+        <thead>
+          <tr>
+            <th>Thế Lực</th>
+            <th>Thành Trì</th>
+            <th>Quốc Khố / Lương</th>
+            <th>Quan Hệ</th>
+            <th>Trạng Thái</th>
+            <th>Mưu Lược Ngoại Giao</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${activeFactions
+            .map((f) => {
+              const cCount = Object.values(st.cities).filter((c) => c.owner === f.id).length;
+              const rel = myFac ? (myFac.relations[f.id] ?? 0) : 0;
+              const isAllied = myFac && (myFac.allies[f.id] || 0) > GameEngine.getTurnIndex();
+              return `
+              <tr>
+                <td><span class="faction-pill" style="background:${f.color};color:${f.textColor}">${this.esc(f.name)}</span></td>
+                <td><strong>${cCount}</strong> thành</td>
+                <td>${Math.round(f.gold)}V / ${Math.round(f.food)}L</td>
+                <td style="color:${rel >= 30 ? "#4ade80" : rel <= -30 ? "#f87171" : "#dfd3bd"}"><strong>${rel}</strong></td>
+                <td>${isAllied ? "🤝 Đồng minh" : rel <= -50 ? "⚔️ Thù địch" : "Trung lập"}</td>
+                <td>
+                  ${
+                    myFac
+                      ? `
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
+                      <button type="button" class="btn-ink btn-xs" data-dip="gift" data-fac="${f.id}">🎁 Tặng Lễ (250V)</button>
+                      <button type="button" class="btn-jade btn-xs" data-dip="ally" data-fac="${f.id}">🤝 Kết Minh</button>
+                      <button type="button" class="btn-gold btn-xs" data-dip="marriage_ally" data-fac="${f.id}">💒 Thông Gia</button>
+                      <button type="button" class="btn-ink btn-xs" data-dip="demand_surrender" data-fac="${f.id}">📜 Bức Hàng</button>
+                      <button type="button" class="btn-imperial btn-xs" data-dip="declare_war" data-fac="${f.id}">⚔️ Tuyên Chiến</button>
+                    </div>
+                  `
+                      : st.stage === "wanderer" && f.id !== "han_trieu"
+                        ? `
+                    <button type="button" class="btn-jade btn-xs" data-act="join-lord" data-fac="${f.id}">🙇 Đầu Quân</button>
+                  `
+                        : "-"
+                  }
+                </td>
+              </tr>
+            `;
+            })
+            .join("")}
+        </tbody>
+      </table>
+    `;
+
+    container.querySelectorAll("[data-spy-m]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const spyId = container.querySelector("#sel-spy-agent")?.value;
+        const cityId = container.querySelector("#sel-spy-city")?.value;
+        const r = GameEngine.runSpyMission(spyId, cityId, btn.dataset.spyM);
+        SoundEngine.playSwordClash();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-dip]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.diplomacyAction(btn.dataset.fac, btn.dataset.dip);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+  },
+
+  /* ---------------- SUBPAGE 6: TRIỀU CHÍNH, KHOA KỸ & XƯNG VƯƠNG / ĐẾ ---------------- */
+  renderCourtPage(container) {
+    const st = GameEngine.state;
+    const p = GameEngine.getPlayer();
+    const myProvs = GameEngine.getControlledProvinces("player_faction");
+    const myCities = GameEngine.getPlayerCities();
+    const hasSeal = GameEngine.playerHasImperialSeal();
+    const spouses = (p.spouses || []).map((id) => GameEngine.getChar(id)).filter(Boolean);
+    const children = (p.children || []).map((id) => GameEngine.getChar(id)).filter(Boolean);
+    const ministers = GameEngine.getPlayerGenerals().filter((g) => g.id !== p.id && GameEngine.getAge(g) >= 16);
+
+    container.innerHTML = `
+      <div class="cards-grid" style="margin-bottom:18px">
+        <div class="ink-card">
+          <h4>👑 Đại Điển Xưng Vương & Đăng Cơ Hoàng Đế</h4>
+          <div style="font-size:12px;color:var(--text-muted)">
+            • Châu trọn vẹn đang giữ: <strong>${myProvs.length} / 13 Châu</strong> (${myCities.length}/${Object.keys(st.cities).length} thành)<br/>
+            • Lạc Dương / Trường An: <strong>${st.cities.lac_duong?.owner === "player_faction" || st.cities.truong_an?.owner === "player_faction" ? "Đã kiểm soát ✅" : "Chưa nắm giữ"}</strong><br/>
+            • Ngọc Tỷ Truyền Quốc: <strong>${hasSeal ? "Đang sở hữu ✅" : st.imperialSealOwnerFaction ? `Đang ở phe ${st.factions[st.imperialSealOwnerFaction]?.name || "chư hầu"}` : "Xuất hiện năm 191"}</strong>
+          </div>
+
+          ${
+            st.stage === "warlord"
+              ? `
+            <div class="form-row-2" style="margin-top:6px">
+              <input type="text" id="inp-king-title" value="Tần Vương" placeholder="Vương hiệu (VD: Hán Trung Vương)" />
+              <button type="button" id="btn-proclaim-king" class="btn-gold" ${GameEngine.canProclaimKing() ? "" : "disabled"}>👑 Tế Đàn Xưng Vương</button>
+            </div>
+            <small style="color:var(--text-dim)">Cần >= 3 Châu trọn vẹn (hoặc >= 22 thành trì) để Xưng Vương.</small>
+          `
+              : ""
+          }
+
+          ${
+            st.stage !== "emperor"
+              ? `
+            <div style="border-top:1px solid var(--border-gold-subtle);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:6px">
+              <div class="form-row-2">
+                <input type="text" id="inp-dynasty-name" value="Đại Việt" placeholder="Quốc hiệu (VD: Đại Hán, Đại Đường)" />
+                <input type="text" id="inp-era-name" value="Thiên Mệnh" placeholder="Niên hiệu (VD: Kiến An)" />
+              </div>
+              <div class="form-row-2">
+                <select id="sel-empress" class="ink-select">
+                  <option value="">-- Sắc phong Hoàng Hậu --</option>
+                  ${spouses.map((s) => `<option value="${s.id}">${this.esc(s.name)}</option>`).join("")}
+                </select>
+                <select id="sel-crown-prince" class="ink-select">
+                  <option value="">-- Sắc lập Hoàng Thái Tử --</option>
+                  ${children.map((c) => `<option value="${c.id}">${this.esc(c.name)}</option>`).join("")}
+                </select>
+              </div>
+              <button type="button" id="btn-proclaim-emperor" class="btn-imperial" ${GameEngine.canProclaimEmperor() ? "" : "disabled"}>🐉 Lập Quốc Hiệu — Xưng Hoàng Đế!</button>
+            </div>
+          `
+              : `<div class="origin-badge gold" style="padding:8px;font-size:13px;text-align:center">🐉 Đương Kim Thiên Tử Hoàng Triều ${this.esc(st.factions.player_faction?.name)} • Niên Hiệu ${this.esc(st.factions.player_faction?.eraName)}</div>`
+          }
+        </div>
+
+        <div class="ink-card">
+          <h4>🐪 Thương Đoàn Tây Vực & Thần Dược Hoa Đà (Làm mới mỗi năm)</h4>
+          <div style="font-size:11.5px;color:var(--text-muted)">Mua Thần binh, Chiến mã, Binh thư hoặc Linh chi kéo dài thọ mệnh cho danh tướng.</div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto">
+            ${
+              st.merchantStock
+                .map((tid) => {
+                  const m = GameEngine.getTreasureMeta(tid);
+                  if (!m) return "";
+                  return `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:#161310;padding:6px 8px;border-radius:4px;border:1px solid rgba(200,164,93,0.18)">
+                  <div>
+                    <span class="quality-tag ${m.quality}">${this.esc(m.name)}</span>
+                    <div style="font-size:11px;color:var(--text-muted)">${this.esc(m.desc)}</div>
+                  </div>
+                  <button type="button" class="btn-gold btn-xs" data-buy-tr="${m.id}">Mua (${m.price}V)</button>
+                </div>
+              `;
+                })
+                .join("") || `<span style="color:var(--text-dim)">Đã mua hết hàng năm nay.</span>`
+            }
+          </div>
+        </div>
+      </div>
+
+      ${
+        st.playerFactionId === "player_faction" && ministers.length > 0
+          ? `
+        <div class="ink-card" style="margin-bottom:18px">
+          <h4>🎖️ Ban Tước Phong Chức Cho Khai Quốc Công Thần</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="sel-title-char" class="ink-select" style="min-width:200px">
+              ${ministers.map((m) => `<option value="${m.id}">${this.esc(m.name)} (Hiện giữ: ${this.esc(m.courtTitle || "Tướng quân")})</option>`).join("")}
+            </select>
+            <select id="sel-title-name" class="ink-select" style="min-width:220px">
+              ${COURT_TITLES.map((ct) => `<option value="${ct.name}">${ct.name}</option>`).join("")}
+            </select>
+            <button type="button" id="btn-grant-title" class="btn-jade btn-sm">📜 Sắc Phong Quan Tước</button>
+          </div>
+        </div>
+      `
+          : ""
+      }
+
+      <h3 class="panel-heading" style="margin-bottom:10px"><span>📜</span> Viện Quốc Sách & Cây Khoa Kỹ (Điểm hiện có: ${st.resources.techPoints})</h3>
+      <div class="cards-grid">
+        ${TECH_TREE_DATA.map((t) => {
+          const unlocked = st.unlockedTechs.includes(t.id);
+          const canUnlock = !unlocked && (!t.req || st.unlockedTechs.includes(t.req));
+          return `
+            <div class="ink-card" style="${unlocked ? "border-color:#2dd4bf" : ""}">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="color:var(--border-gold)">[${t.branch}] ${t.name}</strong>
+                ${unlocked ? `<span class="origin-badge jade">Đã Ban Hành</span>` : `<span class="origin-badge">${t.cost} Khoa kỹ</span>`}
+              </div>
+              <p style="margin:0;font-size:12px;color:var(--text-muted)">${t.desc}</p>
+              ${!unlocked ? `<button type="button" class="btn-gold btn-xs" data-tech="${t.id}" ${canUnlock ? "" : "disabled"}>🔬 Nghiên Cứu Quốc Sách</button>` : ""}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+    const btnKing = container.querySelector("#btn-proclaim-king");
+    if (btnKing) {
+      btnKing.addEventListener("click", () => {
+        const title = container.querySelector("#inp-king-title")?.value;
+        const r = GameEngine.proclaimKing(title);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    }
+
+    const btnEmp = container.querySelector("#btn-proclaim-emperor");
+    if (btnEmp) {
+      btnEmp.addEventListener("click", () => {
+        const dyn = container.querySelector("#inp-dynasty-name")?.value;
+        const era = container.querySelector("#inp-era-name")?.value;
+        const empId = container.querySelector("#sel-empress")?.value || null;
+        const cpId = container.querySelector("#sel-crown-prince")?.value || null;
+        const r = GameEngine.proclaimEmperor(dyn, era, empId, cpId);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    }
+
+    container.querySelectorAll("[data-buy-tr]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.buyMerchantItem(btn.dataset.buyTr);
+        if (r.ok) SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    const btnTitle = container.querySelector("#btn-grant-title");
+    if (btnTitle) {
+      btnTitle.addEventListener("click", () => {
+        const cid = container.querySelector("#sel-title-char")?.value;
+        const tName = container.querySelector("#sel-title-name")?.value;
+        const r = GameEngine.grantCourtTitle(cid, tName);
+        SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    }
+
+    container.querySelectorAll("[data-tech]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.researchTech(btn.dataset.tech);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+  }
+
+  /* ==========================================================================
+     MODALS: 1. HỒ SƠ NHÂN VẬT CHI TIẾT
+     ========================================================================== */
+});

@@ -1,0 +1,839 @@
+/* Tam Quốc Đế Vương — engine_governance.js: mở rộng GameEngine
+   Chiêu mộ, Nội chính thành trì & Trận chiến theo hiệp */
+
+Object.assign(GameEngine, {
+  interactWithChar(charId, action, itemId = null) {
+    const target = this.getChar(charId);
+    const p = this.getPlayer();
+    if (!target || !target.alive || !p) return { ok: false, msg: "Nhân vật không khả dụng." };
+
+    if (action === "drink") {
+      if (this.getActiveGold() < 35) return { ok: false, msg: "Cần 35 Vàng để đãi tiệc rượu ngon tại Tửu quán." };
+      this.spendGold(35);
+      const gain = this.randInt(10, 18) + Math.floor(this.getEffectiveStats(p).cha / 18);
+      target.intimacy = this.clamp((target.intimacy || 15) + gain, 0, 100);
+      if (target.faction === "player_faction" || target.faction === "player_retinue") {
+        target.loyalty = this.clamp(target.loyalty + 5, 0, 100);
+      }
+      return { ok: true, msg: `Cùng ${target.name} đối ẩm luận anh hùng! Thân mật +${gain} (${target.intimacy}/100).` };
+    }
+
+    if (action === "gift_gold") {
+      if (this.getActiveGold() < 120) return { ok: false, msg: "Cần 120 Vàng để ban/tặng lễ kim." };
+      this.spendGold(120);
+      target.intimacy = this.clamp((target.intimacy || 15) + 22, 0, 100);
+      if (target.faction === "player_faction" || target.faction === "player_retinue") {
+        target.loyalty = this.clamp(target.loyalty + 12, 0, 100);
+      }
+      return { ok: true, msg: `Tặng 120 Vàng cho ${target.name}! Thân mật đạt ${target.intimacy}/100, Trung thành +12.` };
+    }
+
+    if (action === "equip_or_gift" && itemId) {
+      const idx = this.state.resources.inventory.indexOf(itemId);
+      if (idx === -1) return { ok: false, msg: "Bảo vật không có trong kho." };
+      const meta = this.getTreasureMeta(itemId);
+      if (!meta) return { ok: false, msg: "Bảo vật không hợp lệ." };
+
+      if (meta.consumable) {
+        this.state.resources.inventory.splice(idx, 1);
+        target.health = this.clamp(target.health + (meta.healHealth || 50), 10, 100);
+        target.wounded = false;
+        target.lifespan += meta.addLifespan || 0;
+        target.loyalty = this.clamp(target.loyalty + 15, 0, 100);
+        this.addChronicle(
+          "hero",
+          `${target.name} dùng thần dược ${meta.name}, bệnh thương tiêu trừ, thọ mệnh tăng thêm ${meta.addLifespan} năm!`
+        );
+        return { ok: true, msg: `Đã dùng ${meta.name} cho ${target.name}: hồi phục sức khỏe và +${meta.addLifespan} năm thọ mệnh!` };
+      }
+
+      // Trang bị Vũ khí / Chiến mã / Binh thư
+      this.state.resources.inventory.splice(idx, 1);
+      const prev = target.equipped[meta.slot];
+      if (prev) this.state.resources.inventory.push(prev);
+      target.equipped[meta.slot] = itemId;
+      target.intimacy = this.clamp((target.intimacy || 20) + 30, 0, 100);
+      target.loyalty = this.clamp(target.loyalty + 18, 0, 100);
+      return { ok: true, msg: `Đã ban trang bị ${meta.name} cho ${target.name}! Chỉ số và Trung thành tăng mạnh.` };
+    }
+
+    if (action === "unequip" && itemId) {
+      // itemId ở đây là slot: weapon | horse | book
+      const cur = target.equipped?.[itemId];
+      if (!cur) return { ok: false, msg: "Ô trang bị đang trống." };
+      target.equipped[itemId] = null;
+      this.state.resources.inventory.push(cur);
+      const meta = this.getTreasureMeta(cur);
+      return { ok: true, msg: `Đã thu hồi ${meta?.name || "trang bị"} về Kho Bảo Vật.` };
+    }
+
+    if (action === "sworn") {
+      if (charId === p.id) return { ok: false, msg: "Không thể tự kết nghĩa với chính mình." };
+      if (p.swornIds.includes(charId)) return { ok: false, msg: "Hai người đã là huynh đệ kết nghĩa." };
+      if (p.spouses.includes(charId)) return { ok: false, msg: "Đây là phối ngẫu của ngài." };
+      if (p.swornIds.length >= 3) return { ok: false, msg: "Tối đa kết nghĩa Kim Lan cùng 3 người tâm giao!" };
+      if ((target.intimacy || 0) < 75) {
+        return { ok: false, msg: `Cần độ Thân mật >= 75 (hiện có ${target.intimacy || 0}) để Kết nghĩa Kim Lan!` };
+      }
+      p.swornIds.push(charId);
+      target.swornIds.push(p.id);
+      target.loyalty = 100;
+      if (target.faction === null) {
+        target.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
+        target.cityId = p.cityId;
+      }
+      this.addChronicle("hero", `Đào Viên Minh Ước! ${p.name} và ${target.name} đốt hương ăn thề kết làm huynh đệ sinh tử có nhau!`);
+      return { ok: true, msg: `Kết nghĩa Kim Lan thành công cùng ${target.name}! Sinh tử đồng lòng!` };
+    }
+
+    if (action === "marry") {
+      if (charId === p.id) return { ok: false, msg: "Không hợp lệ." };
+      if (p.gender === target.gender) return { ok: false, msg: "Cần khác giới tính để kết hôn sinh con nối dõi." };
+      if (p.spouses.includes(charId)) return { ok: false, msg: "Đã nên duyên vợ chồng." };
+      const maxSpouses = this.state.stage === "emperor" ? 6 : this.state.stage === "king" ? 4 : 2;
+      if (p.spouses.length >= maxSpouses) {
+        return { ok: false, msg: `Tước vị hiện tại cho phép lập tối đa ${maxSpouses} thê thiếp (Xưng Vương/Đế mở rộng Hậu cung).` };
+      }
+      if ((target.intimacy || 0) < 70 && target.faction !== "player_faction" && target.faction !== "player_retinue") {
+        return { ok: false, msg: `Cần độ Thân mật >= 70 (hiện có ${target.intimacy || 0}) hoặc đã gia nhập phe ta để cầu hôn!` };
+      }
+      if (this.getActiveGold() < 150) return { ok: false, msg: "Cần 150 Vàng sính lễ thành hôn." };
+      this.spendGold(150);
+
+      const isPrimary = p.spouses.length === 0;
+      p.spouses.push(charId);
+      target.spouses.push(p.id);
+      target.consortRank = isPrimary
+        ? this.state.stage === "emperor"
+          ? "Hoàng Hậu"
+          : this.state.stage === "king"
+            ? "Vương Phi"
+            : "Chính Thất"
+        : this.state.stage === "emperor"
+          ? "Quý Phi"
+          : "Trắc Thất";
+      target.loyalty = 100;
+      target.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
+      target.cityId = p.cityId;
+
+      this.addPrestige(35);
+      this.addChronicle("hero", `Hồng trang rợp phố! ${p.name} thành thân cùng ${target.name} (${target.consortRank})!`);
+      return { ok: true, msg: `Đại hỷ! Đã kết duyên cùng ${target.name} (${target.consortRank})!` };
+    }
+
+    if (action === "spend_time_spouse") {
+      if (!p.spouses.includes(charId)) return { ok: false, msg: "Nhân vật này không phải phối ngẫu của ngài." };
+      const mother = p.gender === "F" ? p : target;
+      const father = p.gender === "M" ? p : target;
+      if (mother.pregnantMonths > 0) {
+        return { ok: false, msg: `${mother.name} hiện đang mang thai (${mother.pregnantMonths} tháng nữa lâm bồn)!` };
+      }
+      const motherAge = this.getAge(mother);
+      if (motherAge < 16 || motherAge > 48) {
+        return { ok: true, msg: `Bầu bạn ấm áp bên ${target.name}, gia đình hòa thuận (+5 Dân tâm).` };
+      }
+      target.intimacy = 100;
+      if (Math.random() < 0.62) {
+        mother.pregnantMonths = 9;
+        mother.pregnantFatherId = father.id;
+        this.addChronicle("hero", `Tin vui gia tộc: ${mother.name} đã mang cốt nhục nối dõi cho ${p.name}!`);
+        return { ok: true, msg: `Tin mừng lớn! ${mother.name} đã có tin vui, dự kiến 9 tháng nữa hạ sinh quý tử/ái nữ!` };
+      }
+      return { ok: true, msg: `Quây quần đầm ấm cùng ${target.name}, tình cảm phu thê thêm gắn bó.` };
+    }
+
+    return { ok: false, msg: "Hành động chưa xác định." };
+  },
+
+  /* ---------------- CHIÊU MỘ TƯỚNG TẠI DÃ & TAM CỐ THẢO LƯ ---------------- */
+  tavernSearch(cityId = this.state.playerLoc) {
+    const city = this.getCity(cityId);
+    if (!city) return { ok: false, msg: "Thành không hợp lệ." };
+    if (this.getActiveGold() < 50) return { ok: false, msg: "Cần 50 Vàng để dò hỏi tin tức hào kiệt tại Tửu quán." };
+    this.spendGold(50);
+
+    // Tìm tướng tại dã trong Châu hoặc sinh ra 1 kỳ tài địa phương mới nếu Châu đã vắng tướng
+    const freeInProv = Object.values(this.state.characters).filter(
+      (c) => c.id !== this.state.playerId && c.alive && c.appeared && c.faction === null && !c.isPrisonerOf && c.province === city.province
+    );
+
+    if (freeInProv.length > 0) {
+      const found = this.pick(freeInProv);
+      found.cityId = city.id;
+      found.intimacy = this.clamp((found.intimacy || 15) + 18, 0, 100);
+      return {
+        ok: true,
+        foundId: found.id,
+        msg: `Tại Tửu quán ${city.name}, ngài gặp gỡ danh sĩ/hào kiệt ${found.name} (${found.courtesy})! Thân mật +18.`
+      };
+    } else {
+      this.seedLocalOfficers(2);
+      const newly = Object.values(this.state.characters).filter(
+        (c) => c.id !== this.state.playerId && c.alive && c.faction === null && !c.isPrisonerOf
+      );
+      const found = newly[newly.length - 1];
+      if (found) {
+        found.province = city.province;
+        found.cityId = city.id;
+        found.intimacy = 30;
+        return {
+          ok: true,
+          foundId: found.id,
+          msg: `Dò hỏi khắp ${city.name}, phát hiện hiền tài ẩn dật ${found.name} (${found.courtesy}) vừa xuất thế!`
+        };
+      }
+      return { ok: true, msg: "Chưa phát hiện thêm ẩn sĩ mới trong tháng này." };
+    }
+  },
+
+  recruitGeneral(targetId, envoyId = null) {
+    const target = this.getChar(targetId);
+    const p = this.getPlayer();
+    if (!target || !target.alive || !target.appeared || target.id === p?.id)
+      return { ok: false, msg: "Nhân vật chưa xuất thế hoặc không hợp lệ." };
+    if (target.faction === "player_faction" || target.faction === "player_retinue") {
+      return { ok: false, msg: `${target.name} đã ở dưới trướng của ngài.` };
+    }
+    if (target.faction !== null) {
+      return { ok: false, msg: `${target.name} đang phục vụ phe khác. Hãy dùng Ly gián / Chiêu hàng ở tab Tướng Địch!` };
+    }
+
+    const goldCost = target.quality === "legendary" ? 260 : target.quality === "epic" ? 180 : 100;
+    if (this.getActiveGold() < goldCost) {
+      return { ok: false, msg: `Cần ${goldCost} Vàng lễ vật chiêu hiền để mời ${target.name}.` };
+    }
+    this.spendGold(goldCost);
+
+    const recruiter = this.getChar(envoyId) || p;
+    const recEff = this.getEffectiveStats(recruiter);
+    const scholarBonus = this.state.origin === "scholar" ? 22 : 0;
+    const techBonus = this.getTechBonuses().recruitBonus * 100;
+
+    // Cơ chế Tam Cố Thảo Lư cho Danh tướng khó tính (difficulty >= 3)
+    const reqVisits = target.difficulty || 1;
+    target.visitCount = (target.visitCount || 0) + 1;
+    target.intimacy = this.clamp((target.intimacy || 15) + 22, 0, 100);
+
+    const score =
+      recEff.cha * 0.55 +
+      recEff.int * 0.35 +
+      (target.intimacy || 0) * 0.45 +
+      Math.min(25, this.state.resources.prestige / 25) +
+      scholarBonus +
+      techBonus;
+
+    const threshold = target.quality === "legendary" ? 105 : target.quality === "epic" ? 90 : 72;
+
+    if (target.visitCount < reqVisits && (target.intimacy || 0) < 88) {
+      return {
+        ok: true,
+        partial: true,
+        msg: `Tam Cố Thảo Lư (${target.visitCount}/${reqVisits}): ${recruiter.name} thành tâm bái phỏng ${target.name}. Đối phương rất cảm kích, hãy ghé mời thêm lần nữa!`
+      };
+    }
+
+    if (score + this.randInt(-8, 18) >= threshold || target.visitCount >= reqVisits + 1) {
+      target.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
+      target.cityId = p.cityId;
+      target.loyalty = this.clamp(84 + (this.state.origin === "noble" ? 8 : 0), 70, 100);
+      this.addPrestige(target.quality === "legendary" ? 35 : 15);
+      this.addChronicle(
+        "hero",
+        `Hiền tài quy tâm! ${target.name} (${target.courtesy}) cảm phục thành ý, chính thức đầu quân phò tá ${p.name}!`
+      );
+      return { ok: true, msg: `Chiêu mộ thành công ${target.name} (${target.courtesy}) về dưới trướng!` };
+    }
+
+    return {
+      ok: true,
+      partial: true,
+      msg: `${target.name} vẫn còn thử lòng ${recruiter.name} (Thân mật đã tăng lên ${target.intimacy}/100). Mời thêm lần tới tỷ lệ thành công sẽ rất cao!`
+    };
+  },
+
+  handlePrisoner(charId, decision) {
+    const target = this.getChar(charId);
+    const p = this.getPlayer();
+    if (!target || target.isPrisonerOf !== "player") {
+      return { ok: false, msg: "Tù binh không hợp lệ." };
+    }
+
+    if (decision === "recruit") {
+      const pEff = this.getEffectiveStats(p);
+      const chance = 45 + (pEff.cha - target.loyalty * 0.55) + this.getTechBonuses().recruitBonus * 100;
+      if (Math.random() * 100 < chance || target.loyalty < 65) {
+        target.isPrisonerOf = null;
+        target.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
+        target.cityId = p.cityId;
+        target.loyalty = 78;
+        this.addChronicle("hero", `Tù binh ${target.name} cởi trói quy hàng, nguyện cống hiến dưới trướng ${p.name}!`);
+        return { ok: true, msg: `${target.name} cảm phục đại nghĩa, đồng ý quy hàng!` };
+      } else {
+        target.loyalty = Math.max(30, target.loyalty - 8);
+        return { ok: false, msg: `${target.name} vẫn giữ khí tiết chưa chịu hàng (Trung thành địch giảm còn ${target.loyalty}).` };
+      }
+    }
+
+    if (decision === "release") {
+      target.isPrisonerOf = null;
+      target.intimacy = this.clamp((target.intimacy || 20) + 25, 0, 100);
+      this.addPrestige(30);
+      return { ok: true, msg: `Đã phóng thích ${target.name} về cố hương. Thiên hạ ca ngợi lượng khoan hồng (+30 Uy danh)!` };
+    }
+
+    if (decision === "execute") {
+      target.isPrisonerOf = null;
+      target.alive = false;
+      target.deathYear = this.state.year;
+      target.deathCause = "Bị xử trảm sau khi sa cơ";
+      const looted = [];
+      for (const slot of ["weapon", "horse", "book"]) {
+        if (target.equipped[slot]) {
+          const tid = target.equipped[slot];
+          this.state.resources.inventory.push(tid);
+          looted.push(this.getTreasureMeta(tid)?.name || tid);
+          target.equipped[slot] = null;
+        }
+      }
+      this.cleanDeadCharReferences(target.id);
+      const lootTxt = looted.length ? ` Thu giữ bảo vật: ${looted.join(", ")}!` : "";
+      this.addChronicle("war", `${target.name} bất khuất không hàng, đã bị xử trảm tại pháp trường.${lootTxt}`);
+      return { ok: true, msg: `Đã chém đầu ${target.name}.${lootTxt}` };
+    }
+
+    return { ok: false, msg: "Lựa chọn không hợp lệ." };
+  },
+
+  /* ==========================================================================
+     NỘI CHÍNH, 6 CÔNG TRÌNH & ỦY NHIỆM THÁI THÚ (AUTO-GOVERNOR)
+     ========================================================================== */
+
+  canManageCity(cityId) {
+    const city = this.getCity(cityId);
+    if (!city) return false;
+    if (city.owner === "player_faction") return true;
+    if (this.state.stage === "vassal" && this.state.governedCityId === cityId) return true;
+    return false;
+  },
+
+  upgradeBuilding(cityId, bKey) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Ngài không nắm quyền nội chính thành này." };
+    const city = this.getCity(cityId);
+    const meta = BUILDINGS_META[bKey];
+    if (!meta) return { ok: false, msg: "Công trình không hợp lệ." };
+    const curLv = city.buildings[bKey] || 1;
+    if (curLv >= 10) return { ok: false, msg: `${meta.name} đã đạt cấp tối đa (Cấp 10).` };
+
+    const gov = this.getChar(city.governorId) || this.getPlayer();
+    const polDiscount = Math.min(0.28, this.getEffectiveStats(gov).pol * 0.0022);
+    const cost = Math.round(meta.baseCost * (1 + curLv * 0.55) * (1 - polDiscount));
+    if (this.getActiveGold() < cost) {
+      return { ok: false, msg: `Cần ${cost} Ngân lượng để nâng cấp ${meta.name} lên Cấp ${curLv + 1}.` };
+    }
+    this.spendGold(cost);
+    city.buildings[bKey] = curLv + 1;
+    if (bKey === "wall") {
+      city.maxDefense += 90;
+      city.defense = Math.min(city.maxDefense, city.defense + 90);
+    }
+    return { ok: true, msg: `${city.name}: Nâng cấp ${meta.name} lên Cấp ${curLv + 1} (-${cost} Vàng)!` };
+  },
+
+  setCityTax(cityId, rate) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền chỉnh thuế thành này." };
+    this.state.cities[cityId].taxRate = rate;
+    const lbl = rate === "low" ? "Thuế Thấp (Khoan dân)" : rate === "high" ? "Thuế Cao (Quân lương)" : "Thuế Quân Bình";
+    return { ok: true, msg: `${this.state.cities[cityId].name}: Đã đặt mức ${lbl}.` };
+  },
+
+  patrolCity(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền tuần tra thành này." };
+    if (this.getActiveGold() < 60) return { ok: false, msg: "Cần 60 Vàng chi phí tuần tra trị an." };
+    this.spendGold(60);
+    const city = this.getCity(cityId);
+    const gov = this.getChar(city.governorId) || this.getPlayer();
+    const gain = 10 + Math.floor(this.getEffectiveStats(gov).lead / 14);
+    city.security = this.clamp(city.security + gain, 0, 100);
+    city.publicOrder = this.clamp(city.publicOrder + Math.floor(gain * 0.6), 0, 100);
+    return { ok: true, msg: `${city.name}: Tuần tra dẹp trộm cướp, Trị an +${gain}, Dân tâm ổn định!` };
+  },
+
+  reliefCity(cityId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền cứu tế tại đây." };
+    if (this.getActiveFood() < 250) return { ok: false, msg: "Cần 250 Lương thảo để mở kho phát chẩn." };
+    this.spendFood(250);
+    const city = this.getCity(cityId);
+    city.publicOrder = this.clamp(city.publicOrder + 16, 0, 100);
+    city.population += this.randInt(1800, 3600);
+    this.addPrestige(15);
+    return { ok: true, msg: `${city.name}: Mở kho lương cứu tế bách tính, Dân tâm +16, Dân số tăng mạnh (+15 Uy danh)!` };
+  },
+
+  assignGovernor(cityId, charId) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền bổ nhiệm Thái thú." };
+    const city = this.getCity(cityId);
+    if (!charId) {
+      city.governorId = null;
+      return { ok: true, msg: `Đã để trống chức Thái thú tại ${city.name}.` };
+    }
+    const ch = this.getChar(charId);
+    if (!ch || !ch.alive || (ch.faction !== "player_faction" && ch.id !== this.state.playerId)) {
+      return { ok: false, msg: "Tướng được chọn không hợp lệ." };
+    }
+    // Gỡ khỏi thành cũ nếu đang làm Thái thú nơi khác
+    for (const c of this.getPlayerCities()) {
+      if (c.governorId === charId) c.governorId = null;
+    }
+    city.governorId = charId;
+    ch.cityId = cityId;
+    return { ok: true, msg: `Đã bổ nhiệm ${ch.name} làm Thái Thú trấn thủ ${city.name}!` };
+  },
+
+  setCityAutoMode(cityId, mode) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền ủy nhiệm thành này." };
+    this.state.cities[cityId].autoMode = mode;
+    return { ok: true, msg: `Đã cập nhật chế độ Ủy nhiệm Thái thú cho ${this.state.cities[cityId].name}.` };
+  },
+
+  setBatchAutoMode(mode) {
+    const cities = this.getPlayerCities();
+    for (const c of cities) {
+      c.autoMode = mode;
+    }
+    return { ok: true, msg: `Đã áp dụng Ủy nhiệm Thái thú (${mode}) cho toàn bộ ${cities.length} thành trì!` };
+  },
+
+  /* ==========================================================================
+     QUÂN SỰ: CHIÊU MỘ 5 BINH CHỦNG, ĐIỀU QUÂN & TRẬN CHIẾN THEO HIỆP
+     ========================================================================== */
+
+  recruitCityTroops(cityId, unitType, amount) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không thể tuyển quân tại thành này." };
+    const city = this.getCity(cityId);
+    const meta = UNIT_TYPES[unitType];
+    if (!meta || amount <= 0) return { ok: false, msg: "Binh chủng không hợp lệ." };
+    if (unitType === "navy" && !city.isNaval) {
+      return { ok: false, msg: `${city.name} không giáp sông lớn/biển để đóng Thủy quân!` };
+    }
+
+    const forgeDiscount = Math.min(0.25, (city.buildings.forge - 1) * 0.03);
+    const springDiscount = this.getSeason().id === "spring" ? 0.8 : 1.0;
+    const goldCost = Math.max(10, Math.round(meta.goldCost * amount * 0.45 * (1 - forgeDiscount) * springDiscount));
+    const foodCost = Math.round(amount * 0.35);
+
+    if (this.getActiveGold() < goldCost || this.getActiveFood() < foodCost) {
+      return { ok: false, msg: `Cần ${goldCost} Vàng và ${foodCost} Lương để tuyển ${amount} ${meta.name}.` };
+    }
+
+    const maxGarrison = 4000 + city.buildings.barracks * 3500 + (city.tier === 1 ? 12000 : city.tier === 2 ? 6000 : 2000);
+    if (this.getTotalUnits(city.units) + amount > maxGarrison) {
+      return { ok: false, msg: `Doanh trại ${city.name} hiện chứa tối đa ${maxGarrison} quân. Hãy nâng cấp Doanh trại!` };
+    }
+
+    this.spendGold(goldCost);
+    this.spendFood(foodCost);
+    city.units[unitType] = (city.units[unitType] || 0) + amount;
+    city.population = Math.max(10000, city.population - amount);
+    return { ok: true, msg: `${city.name}: Tuyển thành công ${amount} ${meta.name} (-${goldCost} Vàng, -${foodCost} Lương)!` };
+  },
+
+  transferCityTroops(fromCityId, toCityId, amountRatio = 0.5) {
+    if (!this.canManageCity(fromCityId) || !this.canManageCity(toCityId) || fromCityId === toCityId) {
+      return { ok: false, msg: "Cần chọn 2 thành khác nhau thuộc quyền kiểm soát của ngài." };
+    }
+    const fromCity = this.getCity(fromCityId);
+    const toCity = this.getCity(toCityId);
+    const path = this.getShortestPath(fromCityId, toCityId, "player_faction");
+    if (!path) {
+      return { ok: false, msg: "Hai thành chưa có tuyến đường nối liền qua lãnh thổ phe ta!" };
+    }
+    let movedTotal = 0;
+    for (const k of Object.keys(UNIT_TYPES)) {
+      const move = Math.floor((fromCity.units[k] || 0) * amountRatio);
+      if (move > 0) {
+        fromCity.units[k] -= move;
+        toCity.units[k] = (toCity.units[k] || 0) + move;
+        movedTotal += move;
+      }
+    }
+    if (movedTotal <= 0) return { ok: false, msg: "Thành xuất phát không đủ quân để điều động." };
+    const supply = this.calculateMarchFoodCost(movedTotal, path.length - 1);
+    this.spendFood(Math.min(this.getActiveFood(), supply));
+    return { ok: true, msg: `Đã điều động ${movedTotal} quân từ ${fromCity.name} sang ${toCity.name} (tiêu hao ${supply} lương tiếp tế).` };
+  },
+
+  /* ---------------- KHỞI ĐỘNG TRẬN CHIẾN (BATTLE MODAL) ---------------- */
+  startUprisingBattle(targetCityId, customFactionName = "", customBanner = "", customColor = "#b91c1c") {
+    const city = this.getCity(targetCityId);
+    if (!city) return { ok: false, msg: "Thành không tồn tại." };
+    if (city.owner === "player_faction") return { ok: false, msg: "Thành này đã thuộc về ngài." };
+
+    const myUnits = { ...this.state.resources.personalUnits };
+    const totalMy = this.getTotalUnits(myUnits);
+    if (totalMy < 80) {
+      return { ok: false, msg: "Cần ít nhất 80 Nghĩa quân / Thân binh để dựng cờ khởi nghĩa công thành!" };
+    }
+
+    // Khi dựng cờ khởi nghĩa nhân dân địa phương hưởng ứng thêm nghĩa dũng
+    const militiaBonus = Math.round(180 + this.state.resources.prestige * 2.2);
+    myUnits.infantry += militiaBonus;
+
+    return this.createBattleInstance({
+      mode: "uprising",
+      fromCityId: null,
+      targetCityId,
+      commanderId: this.state.playerId,
+      viceId: this.getPlayerGenerals().find((g) => g.id !== this.state.playerId)?.id || null,
+      atkUnits: myUnits,
+      uprisingMeta: { customFactionName, customBanner, customColor, militiaBonus }
+    });
+  },
+
+  startCampaignBattle(fromCityId, targetCityId, commanderId, viceId = null, deployPct = 0.75) {
+    const fromCity = this.getCity(fromCityId);
+    const targetCity = this.getCity(targetCityId);
+    if (!fromCity || !targetCity) return { ok: false, msg: "Thành trì không hợp lệ." };
+    if (fromCity.owner !== "player_faction") return { ok: false, msg: "Thành xuất phát không thuộc phe ta." };
+    if (targetCity.owner === "player_faction") return { ok: false, msg: "Mục tiêu đã thuộc phe ta." };
+
+    const path = this.getShortestPath(fromCityId, targetCityId);
+    if (!path || path.length > 4) {
+      return { ok: false, msg: "Mục tiêu quá xa (chỉ có thể xuất chinh đánh thành lân cận tối đa 3 chặng đường)!" };
+    }
+
+    // Kiểm tra liên minh
+    const allyUntil = this.state.factions.player_faction?.allies?.[targetCity.owner] || 0;
+    if (allyUntil > this.getTurnIndex()) {
+      return { ok: false, msg: "Đang trong thời hạn Minh ước với phe này. Hãy Tuyên chiến hủy minh ước trước!" };
+    }
+
+    const atkUnits = {};
+    for (const k of Object.keys(UNIT_TYPES)) {
+      const send = Math.floor((fromCity.units[k] || 0) * deployPct);
+      atkUnits[k] = send;
+    }
+    const totalSend = this.getTotalUnits(atkUnits);
+    if (totalSend < 200) return { ok: false, msg: "Cần xuất chinh ít nhất 200 binh sĩ." };
+
+    const hops = path.length - 1;
+    const foodNeeded = this.calculateMarchFoodCost(totalSend, hops);
+    if (this.getActiveFood() < foodNeeded) {
+      return { ok: false, msg: `Đường tiếp tế (${hops} chặng) cần ${foodNeeded} Lương thảo cho chiến dịch này!` };
+    }
+
+    // Khấu trừ quân xuất phát & lương tiếp tế
+    for (const k of Object.keys(UNIT_TYPES)) {
+      fromCity.units[k] -= atkUnits[k];
+    }
+    this.spendFood(foodNeeded);
+
+    return this.createBattleInstance({
+      mode: "campaign",
+      fromCityId,
+      targetCityId,
+      commanderId: commanderId || this.state.playerId,
+      viceId,
+      atkUnits,
+      supplyPaid: foodNeeded
+    });
+  },
+
+  createBattleInstance({
+    mode,
+    fromCityId,
+    targetCityId,
+    commanderId,
+    viceId,
+    atkUnits,
+    uprisingMeta = null,
+    playerIsDefender = false,
+    aiFactionId = null
+  }) {
+    const targetCity = this.getCity(targetCityId);
+    const defFactionId = targetCity.owner;
+
+    // Tìm chủ tướng thủ thành của địch
+    let defCmdId = targetCity.governorId;
+    if (!defCmdId || !this.getChar(defCmdId)?.alive) {
+      const facChars = Object.values(this.state.characters).filter(
+        (c) => c.alive && c.appeared && c.faction === defFactionId && !c.isPrisonerOf
+      );
+      facChars.sort((a, b) => b.lead + b.war - (a.lead + a.war));
+      defCmdId = facChars[0]?.id || null;
+    }
+
+    const tech = this.getTechBonuses();
+    const maxMorale = 100 + (playerIsDefender ? 0 : tech.moraleMax);
+
+    const battle = {
+      mode,
+      playerIsDefender,
+      fromCityId,
+      targetCityId,
+      round: 1,
+      maxRounds: 10,
+      finished: false,
+      winner: null,
+      uprisingMeta,
+      wallHp: targetCity.defense,
+      maxWallHp: targetCity.maxDefense,
+      isNavalTerrain: !!targetCity.isNaval,
+      isPassTerrain: !!targetCity.isPass,
+      attacker: {
+        factionId: playerIsDefender ? aiFactionId : this.state.playerFactionId || "uprising",
+        commanderId,
+        viceId,
+        units: { ...atkUnits },
+        initialTotal: this.getTotalUnits(atkUnits),
+        morale: maxMorale,
+        duelDone: false
+      },
+      defender: {
+        factionId: defFactionId,
+        commanderId: defCmdId,
+        units: { ...targetCity.units },
+        initialTotal: Math.max(1, this.getTotalUnits(targetCity.units)),
+        morale: targetCity.isPass ? 110 : 100
+      },
+      capturedIds: [],
+      logs: [
+        `Trống trận vang rền trước ${targetCity.name}${targetCity.isPass ? " (Quan ải hiểm yếu)" : ""}${targetCity.isNaval ? " (Chiến trường Thủy - Bộ)" : ""}!`
+      ]
+    };
+
+    if (uprisingMeta?.militiaBonus) {
+      battle.logs.push(`Trăm họ hưởng ứng đại nghĩa, ${uprisingMeta.militiaBonus} tráng đinh gia nhập nghĩa quân!`);
+    }
+
+    // Kỹ năng đầu trận (VD: Trương Phi Nộ Hống)
+    const atkCmd = this.getChar(battle.attacker.commanderId);
+    if (atkCmd?.id === "truong_phi") {
+      battle.defender.morale -= 18;
+      battle.logs.push(`⚡ Trương Phi gầm thét như sấm sét khiến sĩ khí quân thủ thành giảm 18 điểm!`);
+    }
+
+    this.state.activeBattle = battle;
+    return { ok: true, battle };
+  },
+
+  computeArmyPower(sideObj, isNavalTerrain, isAttackingWall) {
+    const cmd = this.getChar(sideObj.commanderId);
+    const vice = this.getChar(sideObj.viceId);
+    const eff = cmd ? this.getEffectiveStats(cmd) : { war: 62, int: 60, lead: 64, pol: 55, cha: 60 };
+    const viceEff = vice ? this.getEffectiveStats(vice) : null;
+
+    const leadFactor = 0.72 + (eff.lead + (viceEff ? viceEff.lead * 0.2 : 0)) / 135;
+    const isPlayerSide = sideObj.factionId === "player_faction" || sideObj.factionId === "uprising";
+    const tech = isPlayerSide ? this.getTechBonuses() : {};
+
+    const u = sideObj.units;
+    let raw = 0;
+    raw += (u.infantry || 0) * UNIT_TYPES.infantry.atk * (1 + (tech.infPower || 0));
+    raw += (u.cavalry || 0) * UNIT_TYPES.cavalry.atk * (isNavalTerrain ? 0.78 : 1.15) * (1 + (tech.cavPower || 0));
+    raw += (u.archer || 0) * UNIT_TYPES.archer.atk * (1 + (tech.arcPower || 0));
+    raw += (u.navy || 0) * UNIT_TYPES.navy.atk * (isNavalTerrain ? 1.45 : 0.85) * (1 + (tech.navPower || 0));
+    raw += (u.siege || 0) * (isAttackingWall ? UNIT_TYPES.siege.siege : UNIT_TYPES.siege.atk) * (1 + (tech.siegePower || 0));
+
+    return { raw, leadFactor, eff, cmd };
+  },
+
+  /* Tính hệ số khắc chế 5 binh chủng: Kỵ > Bộ > Cung > Kỵ + Thủy ưu thế sông nước */
+  getUnitCounterMultiplier(myUnits, enemyUnits, isNaval) {
+    const myTotal = Math.max(1, this.getTotalUnits(myUnits));
+    const enTotal = Math.max(1, this.getTotalUnits(enemyUnits));
+    const myCav = (myUnits.cavalry || 0) / myTotal;
+    const myInf = (myUnits.infantry || 0) / myTotal;
+    const myArc = (myUnits.archer || 0) / myTotal;
+    const myNav = (myUnits.navy || 0) / myTotal;
+
+    const enCav = (enemyUnits.cavalry || 0) / enTotal;
+    const enInf = (enemyUnits.infantry || 0) / enTotal;
+    const enArc = (enemyUnits.archer || 0) / enTotal;
+    const enNav = (enemyUnits.navy || 0) / enTotal;
+
+    let bonus = 1.0;
+    bonus += (myCav * enInf - enCav * myInf) * 0.25;
+    bonus += (myInf * enArc - enInf * myArc) * 0.22;
+    bonus += (myArc * enCav - enArc * myCav) * 0.28;
+    if (isNaval && myNav > enNav) {
+      bonus += (myNav - enNav) * 0.3;
+    }
+    return this.clamp(bonus, 0.78, 1.32);
+  },
+
+  executeBattleRound(playerTactic) {
+    const b = this.state.activeBattle;
+    if (!b || b.finished) return { ok: false, msg: "Trận chiến đã kết thúc." };
+
+    const playerSide = b.playerIsDefender ? b.defender : b.attacker;
+    const enemySide = b.playerIsDefender ? b.attacker : b.defender;
+
+    // Rút quân
+    if (playerTactic === "retreat") {
+      b.logs.push(`🚩 Quân ta chủ động thu quân rút lui bảo toàn lực lượng!`);
+      this.finishBattle(b.playerIsDefender ? "attacker" : "defender", true);
+      return { ok: true, battle: b };
+    }
+
+    // AI chọn chiến thuật đối ứng
+    const aiPool = b.playerIsDefender ? ["assault", "assault", "fire", "ambush"] : ["defend", "defend", "assault", "fire", "ambush"];
+    const aiTactic = this.pick(aiPool);
+
+    const atkTactic = b.playerIsDefender ? aiTactic : playerTactic;
+    const defTactic = b.playerIsDefender ? playerTactic : aiTactic;
+
+    const atkInfo = this.computeArmyPower(b.attacker, b.isNavalTerrain, b.wallHp > 0);
+    const defInfo = this.computeArmyPower(b.defender, b.isNavalTerrain, false);
+
+    // Xử lý Đấu Tướng Đơn Đả Độc Đấu (Duel)
+    if (playerTactic === "duel") {
+      const myCmd = this.getChar(playerSide.commanderId) || this.getPlayer();
+      const enCmd = this.getChar(enemySide.commanderId);
+      const myWar = this.getEffectiveStats(myCmd).war + (this.state.origin === "wanderer" && myCmd.id === this.state.playerId ? 8 : 0);
+      const enWar = enCmd ? this.getEffectiveStats(enCmd).war : 65;
+      const enName = enCmd ? enCmd.name : "Hiệu úy thủ thành";
+
+      const myScore = myWar + this.randInt(-10, 16);
+      const enScore = enWar + this.randInt(-10, 14);
+
+      if (myScore >= enScore) {
+        const moraleDrop = myScore - enScore >= 18 ? 30 : 20;
+        enemySide.morale = Math.max(0, enemySide.morale - moraleDrop);
+        playerSide.morale = Math.min(120, playerSide.morale + 12);
+        this.applyUnitCasualties(enemySide.units, Math.round(this.getTotalUnits(enemySide.units) * 0.14));
+        if (enCmd && myScore - enScore >= 20) {
+          enCmd.wounded = true;
+          enCmd.health = Math.max(25, enCmd.health - 30);
+          b.logs.push(
+            `⚔️ ĐẤU TƯỚNG ĐẠI THẮNG! ${myCmd.name} (Võ ${myWar}) đánh bật ${enName} (Võ ${enWar}) trọng thương rơi ngựa! Sĩ khí địch sụp đổ -${moraleDrop}!`
+          );
+        } else {
+          b.logs.push(`⚔️ ĐẤU TƯỚNG THẮNG LỢI! ${myCmd.name} áp đảo ${enName} sau 30 hiệp! Sĩ khí địch giảm -${moraleDrop}!`);
+        }
+      } else {
+        playerSide.morale = Math.max(0, playerSide.morale - 15);
+        this.applyUnitCasualties(playerSide.units, Math.round(this.getTotalUnits(playerSide.units) * 0.09));
+        b.logs.push(`⚔️ Đấu tướng bất lợi: ${enName} võ nghệ cao cường đẩy lùi ${myCmd.name}, sĩ khí quân ta -15.`);
+      }
+    }
+
+    // Tính sát thương hiệp đánh chính
+    let atkMult = this.getUnitCounterMultiplier(b.attacker.units, b.defender.units, b.isNavalTerrain);
+    let defMult = this.getUnitCounterMultiplier(b.defender.units, b.attacker.units, b.isNavalTerrain);
+
+    const tech = this.getTechBonuses();
+
+    // Tương khắc chiến thuật
+    if (atkTactic === "assault") atkMult *= 1.24;
+    if (atkTactic === "fire") {
+      const fireSuccess = atkInfo.eff.int + (b.isNavalTerrain ? 18 : 0) + this.randInt(-10, 20) >= 72;
+      if (fireSuccess) {
+        atkMult *= 1.42 + (b.playerIsDefender ? 0 : tech.firePower);
+        b.defender.morale = Math.max(0, b.defender.morale - 14);
+        b.logs.push(`🔥 Hỏa công bên công bốc cháy ngút trời, thiêu rụi doanh lũy quân thủ!`);
+      } else {
+        atkMult *= 0.82;
+        b.logs.push(`💨 Gió đổi chiều khiến Hỏa công của bên công kém hiệu quả.`);
+      }
+    }
+    if (atkTactic === "ambush") {
+      if (defTactic === "assault") {
+        atkMult *= 1.5 + (b.playerIsDefender ? 0 : tech.ambushPower);
+        b.defender.morale = Math.max(0, b.defender.morale - 16);
+        b.logs.push(`🎯 Phục kích trúng đích! Quân thủ nôn nóng xuất kích lọt ngay vào ổ mai phục!`);
+      } else {
+        atkMult *= 1.12;
+      }
+    }
+
+    if (defTactic === "defend") {
+      defMult *= 1.22;
+      atkMult *= b.isPassTerrain ? 0.62 : 0.75; // Quan ải như Hổ Lao Quan phòng thủ cực kỳ kiên cố!
+    } else if (defTactic === "fire") {
+      if (defInfo.eff.int + this.randInt(-10, 20) >= 72) {
+        defMult *= 1.38;
+        b.attacker.morale = Math.max(0, b.attacker.morale - 12);
+        b.logs.push(`🔥 Quân thủ phóng hỏa tiễn từ trên mặt thành xuống đội hình công thành!`);
+      }
+    } else if (defTactic === "ambush" && atkTactic === "assault") {
+      defMult *= 1.45;
+      b.attacker.morale = Math.max(0, b.attacker.morale - 14);
+      b.logs.push(`🎯 Phục binh từ hai cánh thành trì bất ngờ đánh tạt sườn đội quân Tổng tấn công!`);
+    }
+
+    // Bảo vệ của Tường Thành / Quan Ải
+    const wallShield = b.wallHp > 0 ? (b.isPassTerrain ? 0.52 : 0.68) : 1.0;
+
+    const atkTotal = Math.max(1, this.getTotalUnits(b.attacker.units));
+    const defTotal = Math.max(1, this.getTotalUnits(b.defender.units));
+
+    const dmgToDef = Math.max(
+      25,
+      Math.round((atkInfo.raw * atkInfo.leadFactor * atkMult * wallShield * (0.55 + b.attacker.morale / 180)) / 58)
+    );
+    const dmgToAtk = Math.max(
+      20,
+      Math.round((defInfo.raw * defInfo.leadFactor * defMult * (b.wallHp > 0 ? 1.18 : 1.0) * (0.55 + b.defender.morale / 180)) / 62)
+    );
+
+    // Phá tường thành
+    const siegeUnits = b.attacker.units.siege || 0;
+    const wallDmg = Math.round(28 + siegeUnits * 0.42 + atkTotal * 0.018 * (atkTactic === "assault" || atkTactic === "fire" ? 1.35 : 0.9));
+    const prevWall = b.wallHp;
+    b.wallHp = Math.max(0, b.wallHp - wallDmg);
+    if (prevWall > 0 && b.wallHp === 0) {
+      b.logs.push(`💥 CỔNG THÀNH ĐÃ VỠ! Quân công thành tràn qua tường lũy đánh giáp lá cà!`);
+      b.defender.morale = Math.max(0, b.defender.morale - 20);
+    }
+
+    const actualDefLoss = this.applyUnitCasualties(b.defender.units, dmgToDef);
+    const actualAtkLoss = this.applyUnitCasualties(b.attacker.units, dmgToAtk);
+
+    b.defender.morale = Math.max(0, b.defender.morale - Math.round((actualDefLoss / defTotal) * 35));
+    b.attacker.morale = Math.max(0, b.attacker.morale - Math.round((actualAtkLoss / atkTotal) * 32));
+
+    b.logs.push(
+      `Hiệp ${b.round}: Quân công diệt ${actualDefLoss} địch (phá ${wallDmg} độ bền thành) • Quân thủ diệt ${actualAtkLoss} quân công.`
+    );
+
+    // Kiểm tra kết thúc trận
+    const remAtk = this.getTotalUnits(b.attacker.units);
+    const remDef = this.getTotalUnits(b.defender.units);
+
+    if (remDef <= 0 || (b.defender.morale <= 0 && b.wallHp <= 120)) {
+      this.finishBattle("attacker", false);
+    } else if (remAtk <= 0 || b.attacker.morale <= 0) {
+      this.finishBattle("defender", false);
+    } else if (b.round >= b.maxRounds) {
+      // Hết 10 hiệp mà chưa hạ được thành thì bên Thủ giữ được thành!
+      b.logs.push(`⏳ Trải qua 10 hiệp kịch chiến bất phân thắng bại, quân thủ giữ vững được tòa thành!`);
+      this.finishBattle("defender", true);
+    } else {
+      b.round += 1;
+    }
+
+    return { ok: true, battle: b };
+  },
+
+  applyUnitCasualties(unitsObj, loss) {
+    const total = this.getTotalUnits(unitsObj);
+    if (total <= 0 || loss <= 0) return 0;
+    const actual = Math.min(total, loss);
+    let remainingToCut = actual;
+    const keys = Object.keys(UNIT_TYPES).filter((k) => (unitsObj[k] || 0) > 0);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const share = i === keys.length - 1 ? remainingToCut : Math.min(unitsObj[k], Math.round((unitsObj[k] / total) * actual));
+      unitsObj[k] = Math.max(0, unitsObj[k] - share);
+      remainingToCut -= share;
+    }
+    if (remainingToCut > 0) {
+      for (const k of Object.keys(UNIT_TYPES)) {
+        const cut = Math.min(unitsObj[k] || 0, remainingToCut);
+        unitsObj[k] -= cut;
+        remainingToCut -= cut;
+      }
+    }
+    return actual;
+  }
+});
