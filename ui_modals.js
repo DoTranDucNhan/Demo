@@ -784,14 +784,56 @@ Object.assign(GameUI, {
 
     document.getElementById("btn-open-save-modal").addEventListener("click", () => this.openSaveModal());
 
+    const SPEAKER_ON_SVG =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    const SPEAKER_OFF_SVG =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
     document.getElementById("btn-toggle-audio").addEventListener("click", (e) => {
       const on = SoundEngine.toggle();
-      e.currentTarget.textContent = on ? "🔊" : "🔇";
+      e.currentTarget.innerHTML = on ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
       e.currentTarget.classList.toggle("muted", !on);
+      e.currentTarget.classList.toggle("active", on);
       this.toast(on ? "Đã bật Âm thanh Cổ phong." : "Đã tắt Âm thanh.", "gold");
     });
 
     document.getElementById("btn-help-guide").addEventListener("click", () => this.openHelpGuide());
+
+    // Phím tắt toàn cục: Escape đóng modal không bắt buộc, '/' mở tìm thành trì trên bản đồ
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        const closable = ["character-modal", "save-modal", "sandbox-modal"];
+        for (const id of closable) {
+          const m = document.getElementById(id);
+          if (m && !m.classList.contains("hidden")) {
+            m.classList.add("hidden");
+            e.preventDefault();
+            return;
+          }
+        }
+        const evModal = document.getElementById("event-modal");
+        const evClose = document.getElementById("event-modal-close");
+        if (evModal && !evModal.classList.contains("hidden") && evClose && !evClose.classList.contains("hidden")) {
+          evModal.classList.add("hidden");
+          e.preventDefault();
+          return;
+        }
+        const searchDrop = document.getElementById("map-search-results");
+        if (searchDrop && !searchDrop.classList.contains("hidden")) {
+          searchDrop.classList.add("hidden");
+        }
+      } else if (
+        e.key === "/" &&
+        this.currentTab === "map" &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        const sInp = document.getElementById("inp-map-search");
+        if (sInp && document.getElementById("game-app") && !document.getElementById("game-app").classList.contains("hidden")) {
+          e.preventDefault();
+          sInp.focus();
+        }
+      }
+    });
 
     // Bộ lọc bản đồ & Zoom controls
     document.querySelectorAll(".map-filter-btn").forEach((btn) => {

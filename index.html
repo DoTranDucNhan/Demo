@@ -208,14 +208,21 @@
         <!-- Phải: Nút Admin Sandbox & Hệ thống mạ đồng cổ -->
         <div class="hud-sys-btns">
           <button type="button" id="btn-open-sandbox" class="sandbox-hud-btn" title="Menu Admin / Sandbox Thiên Thư (Phím tắt: F2)">
-            ⚡ ADMIN
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+            <span>ADMIN</span>
           </button>
-          <button type="button" id="btn-quick-save" class="icon-btn" title="Lưu nhanh (LocalStorage)">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 2v5h8V5H7zm5 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+          <button type="button" id="btn-quick-save" class="icon-btn" aria-label="Lưu nhanh" title="Lưu nhanh (LocalStorage)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           </button>
-          <button type="button" id="btn-toggle-audio" class="icon-btn active" title="Bật / Tắt Âm thanh Cổ phong">🔊</button>
-          <button type="button" id="btn-open-save-modal" class="icon-btn" title="Cài đặt Lưu / Tải / Xuất Nhập File JSON">⚙</button>
-          <button type="button" id="btn-help-guide" class="icon-btn" title="Cẩm nang Đế Vương">❓</button>
+          <button type="button" id="btn-toggle-audio" class="icon-btn active" aria-label="Bật hoặc tắt âm thanh" title="Bật / Tắt Âm thanh Cổ phong">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button type="button" id="btn-open-save-modal" class="icon-btn" aria-label="Cài đặt lưu và tải" title="Cài đặt Lưu / Tải / Xuất Nhập File JSON">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button type="button" id="btn-help-guide" class="icon-btn" aria-label="Cẩm nang đế vương" title="Cẩm nang Đế Vương">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </button>
         </div>
       </div>
 
@@ -396,7 +403,8 @@
           <div id="sidebar-stage-title" class="stage-name">Lãng Khách</div>
           <p id="sidebar-stage-desc" class="stage-hint">Tích lũy Vàng, kết giao hào kiệt.</p>
           <div class="sidebar-loc-line">
-            📍 <strong id="sidebar-player-loc">Lạc Dương</strong>
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <strong id="sidebar-player-loc">Lạc Dương</strong>
           </div>
         </div>
 
@@ -416,15 +424,25 @@
             </div>
 
             <div class="map-search-box">
-              <input type="text" id="inp-map-search" placeholder="🔍 Tìm thành trì / quan ải..." autocomplete="off" />
+              <svg class="search-icon-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="inp-map-search" placeholder="Tìm thành trì / quan ải..." autocomplete="off" />
               <div id="map-search-results" class="map-search-dropdown hidden"></div>
             </div>
 
             <div class="map-zoom-controls">
-              <button type="button" id="btn-locate-player" class="btn-ink btn-xs" title="Đưa camera về thành nhân vật chính đang đứng">🎯 Vị Trí Ta</button>
-              <button type="button" id="btn-zoom-in" class="btn-ink btn-xs" title="Phóng to bản đồ">＋</button>
-              <button type="button" id="btn-zoom-out" class="btn-ink btn-xs" title="Thu nhỏ bản đồ">－</button>
-              <button type="button" id="btn-zoom-reset" class="btn-ink btn-xs" title="Toàn cảnh 13 Châu">⟲</button>
+              <button type="button" id="btn-locate-player" class="btn-ink btn-xs" title="Đưa camera về thành nhân vật chính đang đứng">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+                <span>Vị Trí Ta</span>
+              </button>
+              <button type="button" id="btn-zoom-in" class="btn-ink btn-xs btn-icon-sq" aria-label="Phóng to bản đồ" title="Phóng to bản đồ">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <button type="button" id="btn-zoom-out" class="btn-ink btn-xs btn-icon-sq" aria-label="Thu nhỏ bản đồ" title="Thu nhỏ bản đồ">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <button type="button" id="btn-zoom-reset" class="btn-ink btn-xs btn-icon-sq" aria-label="Toàn cảnh 13 Châu" title="Toàn cảnh 13 Châu">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+              </button>
             </div>
           </div>
 
@@ -459,7 +477,10 @@
         <div id="subpage-container" class="subpage-container hidden">
           <div class="subpage-topbar">
             <h2 id="subpage-title">Nội Chính Quốc Gia</h2>
-            <button type="button" id="btn-back-to-map" class="btn-ink btn-sm">🗺️ Quay Lại Bản Đồ 13 Châu</button>
+            <button type="button" id="btn-back-to-map" class="btn-ink btn-sm">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+              <span>Quay Lại Bản Đồ 13 Châu</span>
+            </button>
           </div>
           <div id="subpage-body" class="subpage-body"></div>
         </div>

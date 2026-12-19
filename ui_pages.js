@@ -477,7 +477,7 @@ Object.assign(GameUI, {
                   .join("")}
               </div>
             </div>
-            <div id="mil-campaign-forecast" class="ink-card" style="background:rgba(0,0,0,0.22);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
+            <div id="mil-campaign-forecast" class="campaign-forecast-box"></div>
             <button type="button" id="btn-launch-campaign" class="btn-imperial">🥁 Nổi Trống Xuất Chinh!</button>
           `
           }

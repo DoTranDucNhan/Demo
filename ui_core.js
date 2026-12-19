@@ -25,7 +25,7 @@ const GameUI = {
     el.textContent = msg;
     box.appendChild(el);
     setTimeout(() => {
-      el.style.opacity = "0";
+      el.classList.add("leaving");
       setTimeout(() => el.remove(), 220);
     }, 3400);
   },
