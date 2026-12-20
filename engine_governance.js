@@ -154,6 +154,286 @@ Object.assign(GameEngine, {
     return { ok: false, msg: "Hành động chưa xác định." };
   },
 
+  /* ---------------- GIA TỘC & GIA TỐC HÔN NHÂN - SINH CON - BỒI DƯỠNG ---------------- */
+  getMaxSpouseLimit() {
+    return this.state?.stage === "emperor" ? 6 : this.state?.stage === "king" ? 4 : 2;
+  },
+
+  getMarriageCandidates() {
+    const p = this.getPlayer();
+    if (!p) return [];
+    const wantGender = p.gender === "M" ? "F" : "M";
+    return Object.values(this.state.characters)
+      .filter((c) => {
+        if (!c.alive || !c.appeared || c.id === p.id || c.gender !== wantGender) return false;
+        if (p.spouses.includes(c.id) || (c.spouses && c.spouses.length > 0)) return false;
+        if ((p.children || []).includes(c.id) || c.fatherId === p.id || c.motherId === p.id) return false;
+        if (this.isFactionRuler(c.id) || c.isPrisonerOf) return false;
+        if (c.faction && c.faction !== "player_faction" && c.faction !== "player_retinue") return false;
+        return this.getAge(c) >= 16;
+      })
+      .sort((a, b) => {
+        const aMine = a.faction === "player_faction" || a.faction === "player_retinue" ? 1 : 0;
+        const bMine = b.faction === "player_faction" || b.faction === "player_retinue" ? 1 : 0;
+        if (bMine !== aMine) return bMine - aMine;
+        return (b.intimacy || 0) + b.cha - ((a.intimacy || 0) + a.cha);
+      });
+  },
+
+  fastMarryChar(charId) {
+    const target = this.getChar(charId);
+    const p = this.getPlayer();
+    if (!target || !target.alive || !p) return { ok: false, msg: "Ứng viên kết hôn không khả dụng." };
+    if (p.spouses.includes(charId)) return { ok: false, msg: "Hai người đã nên duyên phu thê." };
+    if (p.gender === target.gender) return { ok: false, msg: "Cần khác giới tính để kết duyên nối dõi." };
+    if (this.isFactionRuler(charId)) return { ok: false, msg: `${target.name} là Chủ một phương, hãy dùng Thông Gia Ngoại Giao!` };
+    if (target.faction && target.faction !== "player_faction" && target.faction !== "player_retinue") {
+      return { ok: false, msg: `${target.name} đang thuộc thế lực khác.` };
+    }
+    const maxSpouses = this.getMaxSpouseLimit();
+    if (p.spouses.length >= maxSpouses) {
+      return { ok: false, msg: `Tước vị hiện tại cho phép tối đa ${maxSpouses} phối ngẫu (Xưng Vương mở 4, Xưng Đế mở 6).` };
+    }
+    const isAlreadyOurs = target.faction === "player_faction" || target.faction === "player_retinue" || (target.intimacy || 0) >= 70;
+    const totalCost = isAlreadyOurs ? 150 : 300;
+    if (this.getActiveGold() < totalCost) {
+      return { ok: false, msg: `Cần ${totalCost} lượng vàng sính lễ Đại hôn để rước ${target.name} về dinh!` };
+    }
+    if (!isAlreadyOurs) {
+      this.spendGold(totalCost - 150);
+      target.intimacy = Math.max(88, target.intimacy || 88);
+    }
+    return this.interactWithChar(charId, "marry");
+  },
+
+  holdMarriageSelectionEvent() {
+    const p = this.getPlayer();
+    if (!p) return { ok: false, msg: "Không tìm thấy chủ quân." };
+    const cost = 220;
+    if (this.getActiveGold() < cost) {
+      return { ok: false, msg: `Cần ${cost} lượng vàng để mở Yến Tiệc Tuyển Tú / Kén Hiền Thê Lương Phu.` };
+    }
+    this.spendGold(cost);
+
+    const brideGender = p.gender === "M" ? "F" : "M";
+    const surname = this.pick(NAME_POOL.surnames);
+    const given = this.pick(brideGender === "F" ? NAME_POOL.femaleGiven : NAME_POOL.maleGiven);
+    const courtesy = this.pick(brideGender === "F" ? NAME_POOL.femaleCourtesy : NAME_POOL.maleCourtesy);
+    const cid = `match_${this.state.year}_${Math.random().toString(36).slice(2, 6)}`;
+    const isEpic = Math.random() < 0.55;
+    const age = this.randInt(17, 21);
+
+    this.state.characters[cid] = {
+      id: cid,
+      name: `${surname} ${given}`,
+      surname,
+      courtesy,
+      gender: brideGender,
+      role: brideGender === "F" ? "scholar" : "war",
+      birthYear: this.state.year - age,
+      appearYear: this.state.year,
+      lifespan: this.randInt(64, 76),
+      appeared: true,
+      alive: true,
+      deathYear: null,
+      deathCause: null,
+      province: p.province || "tu_le",
+      cityId: p.cityId || this.state.playerLoc,
+      faction: null,
+      isPrisonerOf: null,
+      quality: isEpic ? "epic" : "rare",
+      difficulty: 1,
+      visitCount: 0,
+      intimacy: 82,
+      war: brideGender === "F" ? this.randInt(48, 78) : this.randInt(74, 90),
+      int: this.randInt(76, 92),
+      pol: this.randInt(75, 91),
+      lead: this.randInt(58, 84),
+      cha: this.randInt(82, 96),
+      loyalty: 90,
+      health: 100,
+      wounded: false,
+      equipped: { weapon: null, horse: null, book: null },
+      skill: {
+        name: brideGender === "F" ? "Nội Trợ Hiền Lương" : "Văn Võ Song Toàn",
+        desc: "Phò tá gia chủ hưng thịnh gia phong, hậu duệ sinh ra thông tuệ hơn người."
+      },
+      bio: `${brideGender === "F" ? "Khuê nữ danh môn" : "Công tử tuấn kiệt"} vùng ${this.getProvinceMeta(p.province).name}, nổi tiếng tài sắc vẹn toàn.`,
+      courtTitle: null,
+      fatherId: null,
+      motherId: null,
+      spouses: [],
+      consortRank: null,
+      children: [],
+      swornIds: [],
+      mentorId: null,
+      pregnantMonths: 0,
+      pregnantFatherId: null,
+      pregnantGeneBonus: 0
+    };
+
+    this.addChronicle("hero", `🏮 Mở hội Tuyển Tú Gia Tộc: ${surname} ${given} (tự ${courtesy}, ${age} tuổi) cảm mến uy danh ${p.name}!`);
+    return {
+      ok: true,
+      foundId: cid,
+      msg: `Yến tiệc cầu thân viên mãn! Đã kết duyên gặp gỡ ${surname} ${given} (Thân mật 82/100) — có thể Cầu Hôn ngay tại Lễ Đài!`
+    };
+  },
+
+  prayForHeir(spouseId) {
+    const p = this.getPlayer();
+    const target = this.getChar(spouseId);
+    if (!p || !target || !target.alive || !p.spouses.includes(spouseId)) {
+      return { ok: false, msg: "Phối ngẫu không hợp lệ." };
+    }
+    const mother = p.gender === "F" ? p : target;
+    const father = p.gender === "M" ? p : target;
+    if (mother.pregnantMonths > 0) {
+      return { ok: false, msg: `${mother.name} hiện đang mang thai (${mother.pregnantMonths} tháng nữa lâm bồn)!` };
+    }
+    const motherAge = this.getAge(mother);
+    if (motherAge < 16 || motherAge > 50) {
+      return { ok: false, msg: `${mother.name} (${motherAge} tuổi) không còn trong độ tuổi thuận lợi mang thai.` };
+    }
+    if (this.getActiveGold() < 180 || this.getActiveFood() < 120) {
+      return { ok: false, msg: "Cần 180 lượng vàng và 120 thạch lương để lập đàn Cầu Tự & ban dược thiện tẩm bổ!" };
+    }
+    this.spendGold(180);
+    this.spendFood(120);
+    target.intimacy = 100;
+    mother.health = 100;
+    mother.pregnantMonths = 9;
+    mother.pregnantFatherId = father.id;
+    mother.pregnantGeneBonus = 6;
+    this.addChronicle("hero", `🕯️ Lập đàn Cầu Tự linh ứng! ${mother.name} đã hoài thai cốt nhục tư chất phi phàm cho ${p.name}!`);
+    return {
+      ok: true,
+      msg: `Đại hỷ! Lập đàn Cầu Tự thành công — ${mother.name} đã mang thai (+6 tư chất tiên thiên cho hậu duệ)!`
+    };
+  },
+
+  acceleratePregnancy(spouseId, instantBirth = false) {
+    const p = this.getPlayer();
+    const target = this.getChar(spouseId);
+    if (!p || !target || !target.alive || !p.spouses.includes(spouseId)) {
+      return { ok: false, msg: "Phối ngẫu không hợp lệ." };
+    }
+    const mother = p.gender === "F" ? p : target;
+    if (!mother.pregnantMonths || mother.pregnantMonths <= 0) {
+      return { ok: false, msg: `${mother.name} hiện chưa mang thai.` };
+    }
+    const goldCost = instantBirth ? 240 : 120;
+    if (this.getActiveGold() < goldCost) {
+      return { ok: false, msg: `Cần ${goldCost} lượng vàng để thỉnh danh y bốc thuốc an thai / hộ sản!` };
+    }
+    this.spendGold(goldCost);
+    mother.health = 100;
+    mother.wounded = false;
+    mother.pregnantGeneBonus = (Number(mother.pregnantGeneBonus) || 0) + (instantBirth ? 5 : 4);
+
+    if (instantBirth || mother.pregnantMonths <= 3) {
+      mother.pregnantMonths = 0;
+      const baby = this.deliverChildForMother(mother);
+      return {
+        ok: true,
+        msg: `🎉 Mẫu tử bình an! ${mother.name} đã thuận lợi hạ sinh ${baby?.gender === "M" ? "quý tử" : "ái nữ"} ${baby?.name || ""} (Tư chất ${baby?.quality === "legendary" ? "Huyền Thoại" : "Kỳ Tài"})!`
+      };
+    }
+
+    mother.pregnantMonths = Math.max(1, mother.pregnantMonths - 3);
+    return {
+      ok: true,
+      msg: `🍵 Đã ban An Thai Linh Dược cho ${mother.name}: thai nhi khỏe mạnh (+4 tư chất), gia tốc còn ${mother.pregnantMonths} tháng nữa lâm bồn!`
+    };
+  },
+
+  promotePrimarySpouse(spouseId) {
+    const p = this.getPlayer();
+    const sp = this.getChar(spouseId);
+    if (!p || !sp || !p.spouses.includes(spouseId)) return { ok: false, msg: "Phối ngẫu không hợp lệ." };
+    p.spouses = [spouseId, ...p.spouses.filter((id) => id !== spouseId)];
+    const primaryRank = this.state.stage === "emperor" ? "Hoàng Hậu" : this.state.stage === "king" ? "Vương Phi" : "Chính Thất";
+    const secondaryRank = this.state.stage === "emperor" ? "Quý Phi" : "Trắc Thất";
+    for (let i = 0; i < p.spouses.length; i++) {
+      const s = this.getChar(p.spouses[i]);
+      if (s) s.consortRank = i === 0 ? primaryRank : secondaryRank;
+    }
+    this.addChronicle("hero", `👑 Sắc lập nội cung: ${p.name} tấn phong ${sp.name} lên ngôi ${primaryRank}!`);
+    return { ok: true, msg: `Đã sắc phong ${sp.name} làm ${primaryRank} đứng đầu hậu cung!` };
+  },
+
+  trainChildSpecial(childId, focus = "auto") {
+    const child = this.getChar(childId);
+    if (!child || !child.alive) return { ok: false, msg: "Hậu duệ không hợp lệ." };
+    if (this.getActiveGold() < 100) return { ok: false, msg: "Cần 100 lượng vàng để mở khóa Đặc Huấn Văn Võ." };
+    this.spendGold(100);
+    const useWar = focus === "war" || (focus === "auto" && child.war + child.lead >= child.int + child.pol);
+    if (useWar) {
+      child.war = Math.min(99, child.war + 3);
+      child.lead = Math.min(99, child.lead + 3);
+      child.cha = Math.min(99, child.cha + 1);
+      return { ok: true, msg: `⚔️ Đặc huấn Binh pháp cho ${child.name}: Võ lực +3 (${child.war}), Thống soái +3 (${child.lead}), Mị lực +1!` };
+    }
+    child.int = Math.min(99, child.int + 3);
+    child.pol = Math.min(99, child.pol + 3);
+    child.cha = Math.min(99, child.cha + 1);
+    return { ok: true, msg: `📜 Đặc huấn Kinh sử cho ${child.name}: Trí tuệ +3 (${child.int}), Chính trị +3 (${child.pol}), Mị lực +1!` };
+  },
+
+  accelerateChildComingOfAge(childId) {
+    const child = this.getChar(childId);
+    if (!child || !child.alive) return { ok: false, msg: "Hậu duệ không hợp lệ." };
+    const curAge = this.getAge(child);
+    if (curAge >= 16) return { ok: false, msg: `${child.name} đã trưởng thành (${curAge} tuổi).` };
+    if (this.getActiveGold() < 220) return { ok: false, msg: "Cần 220 lượng vàng kinh phí Du Học Lịch Luyện gia tốc trưởng thành!" };
+    this.spendGold(220);
+
+    const addYears = Math.min(4, 16 - curAge);
+    child.birthYear -= addYears;
+    child.war = Math.min(99, child.war + 3);
+    child.int = Math.min(99, child.int + 3);
+    child.pol = Math.min(99, child.pol + 3);
+    child.lead = Math.min(99, child.lead + 3);
+
+    const newAge = this.getAge(child);
+    if (newAge >= 16) {
+      child.faction = this.state.playerFactionId || "player_retinue";
+      this.addChronicle("hero", `🎓 Lễ Trưởng Thành: ${child.name} hoàn thành du học lịch luyện, tròn 16 tuổi chính thức xuất sĩ phò tá gia tộc!`);
+      return {
+        ok: true,
+        msg: `🎓 ${child.name} đã trưởng thành (16 tuổi, toàn bộ chỉ số +3) và chính thức gia nhập hàng ngũ tướng lĩnh phe ta!`
+      };
+    }
+    return {
+      ok: true,
+      msg: `📚 ${child.name} du học rèn luyện vượt bậc (+${addYears} năm kinh nghiệm → ${newAge} tuổi, toàn bộ chỉ số +3)!`
+    };
+  },
+
+  autoAssignAllChildMentors() {
+    const p = this.getPlayer();
+    const kids = (p?.children || [])
+      .map((id) => this.getChar(id))
+      .filter((c) => c && c.alive && this.getAge(c) < 16);
+    if (kids.length === 0) return { ok: false, msg: "Hiện không có con nhỏ dưới 16 tuổi cần chọn Thầy dạy." };
+    const mentors = this.getPlayerGenerals().filter((g) => g.alive && this.getAge(g) >= 20);
+    if (mentors.length === 0) return { ok: false, msg: "Chưa có tướng/mưu sĩ >= 20 tuổi dưới trướng để làm Thầy dạy." };
+
+    mentors.sort((a, b) => {
+      const ea = this.getEffectiveStats(a);
+      const eb = this.getEffectiveStats(b);
+      return eb.war + eb.int + eb.pol + eb.lead - (ea.war + ea.int + ea.pol + ea.lead);
+    });
+
+    let count = 0;
+    kids.forEach((kid, idx) => {
+      const m = mentors[idx % mentors.length];
+      kid.mentorId = m.id;
+      count++;
+    });
+    return { ok: true, msg: `⚡ Đã tự động chọn Danh sư tối ưu kèm cặp cho ${count} hậu duệ gia tộc!` };
+  },
+
   /* ---------------- CHIÊU MỘ TƯỚNG TẠI DÃ & TAM CỐ THẢO LƯ ---------------- */
   tavernSearch(cityId = this.state.playerLoc) {
     const city = this.getCity(cityId);
@@ -778,37 +1058,160 @@ Object.assign(GameEngine, {
      QUÂN SỰ: CHIÊU MỘ 5 BINH CHỦNG, ĐIỀU QUÂN & TRẬN CHIẾN THEO HIỆP
      ========================================================================== */
 
+  /* ==========================================================================
+     QUÂN SỰ: GIỚI HẠN ĐẠI DOANH 10 VẠN QUÂN, CHIÊU MỘ, GOM BINH VÙNG & XUẤT CHINH
+     ========================================================================== */
+
+  getCityGarrisonBreakdown(cityOrId) {
+    const city = typeof cityOrId === "string" ? this.getCity(cityOrId) : cityOrId;
+    if (!city) {
+      return { max: 20000, baseTier: 6000, barracksCap: 4500, wallCap: 1500, popCap: 5000, orderCap: 0, govCap: 0, stageCap: 0, techCap: 0 };
+    }
+    const baseTier = city.tier === 1 ? 16000 : city.tier === 2 ? 12000 : city.tier === 3 ? 8000 : 6000;
+    const bLv = city.buildings?.barracks || 1;
+    const wLv = city.buildings?.wall || 1;
+    const barracksCap = bLv >= 10 ? 52000 : bLv * 4500;
+    const wallCap = wLv * 1500;
+    const popCap = Math.min(18000, Math.floor((city.population || 0) / 22));
+    const orderCap = (city.publicOrder || 0) >= 80 ? 5000 : 0;
+
+    const adm = this.getCityAdminStats(city);
+    const govLead = adm.gov && adm.gov.alive ? this.getEffectiveStats(adm.gov).lead : 0;
+    const govCap = govLead >= 92 ? 9000 : govLead >= 82 ? 5000 : 0;
+
+    const isPlayerCity = city.owner === "player_faction";
+    const stage = isPlayerCity ? this.state?.stage : "warlord";
+    const stageCap = stage === "emperor" ? 10000 : stage === "king" ? 5000 : 0;
+    const milTechCount = isPlayerCity
+      ? (this.state?.unlockedTechs || []).filter((tid) => TECH_TREE_DATA.find((t) => t.id === tid)?.branch === "Quân Sự").length
+      : 0;
+    const techCap = milTechCount * 2500;
+
+    const raw = baseTier + barracksCap + wallCap + popCap + orderCap + govCap + stageCap + techCap;
+    const max = Math.min(100000, raw);
+    return {
+      max,
+      raw,
+      baseTier,
+      barracksLv: bLv,
+      barracksCap,
+      wallLv: wLv,
+      wallCap,
+      popCap,
+      orderCap,
+      govLead,
+      govCap,
+      stageCap,
+      techCap,
+      reached10Van: max >= 100000
+    };
+  },
+
+  getCityMaxGarrison(cityOrId) {
+    return this.getCityGarrisonBreakdown(cityOrId).max;
+  },
+
+  getUnitRecruitUnitCost(city, unitType) {
+    const meta = UNIT_TYPES[unitType];
+    if (!meta) return { goldPerUnit: 1, foodPerUnit: 0.35 };
+    const forgeDiscount = Math.min(0.25, ((city.buildings?.forge || 1) - 1) * 0.03);
+    const springDiscount = this.getSeason().id === "spring" ? 0.8 : 1.0;
+    return {
+      goldPerUnit: meta.goldCost * 0.45 * (1 - forgeDiscount) * springDiscount,
+      foodPerUnit: 0.35
+    };
+  },
+
   recruitCityTroops(cityId, unitType, amount) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không thể tuyển quân tại thành này." };
     const city = this.getCity(cityId);
     const meta = UNIT_TYPES[unitType];
-    if (!meta || amount <= 0) return { ok: false, msg: "Binh chủng không hợp lệ." };
+    amount = Math.floor(Number(amount) || 0);
+    if (!meta || amount <= 0) return { ok: false, msg: "Binh chủng hoặc số lượng không hợp lệ." };
     if (unitType === "navy" && !city.isNaval) {
       return { ok: false, msg: `${city.name} không giáp sông lớn/biển để đóng Thủy quân!` };
     }
 
-    const forgeDiscount = Math.min(0.25, (city.buildings.forge - 1) * 0.03);
-    const springDiscount = this.getSeason().id === "spring" ? 0.8 : 1.0;
-    const goldCost = Math.max(10, Math.round(meta.goldCost * amount * 0.45 * (1 - forgeDiscount) * springDiscount));
-    const foodCost = Math.round(amount * 0.35);
-
-    if (this.getActiveGold() < goldCost || this.getActiveFood() < foodCost) {
-      return { ok: false, msg: `Cần ${goldCost} Vàng và ${foodCost} Lương để tuyển ${amount} ${meta.name}.` };
+    const maxGarrison = this.getCityMaxGarrison(city);
+    const curTroops = this.getTotalUnits(city.units);
+    if (curTroops + amount > maxGarrison) {
+      const room = Math.max(0, maxGarrison - curTroops);
+      return {
+        ok: false,
+        msg: `Doanh trại ${city.name} hiện chứa tối đa ${this.fmtTroops(maxGarrison)} (còn trống ${this.fmtTroops(room)}; nâng Doanh Trại/Tường Thành/Dân số/Thái thú để mở tối đa 10 vạn quân)!`
+      };
     }
 
-    const maxGarrison = 4000 + city.buildings.barracks * 3500 + (city.tier === 1 ? 12000 : city.tier === 2 ? 6000 : 2000);
-    if (this.getTotalUnits(city.units) + amount > maxGarrison) {
-      return { ok: false, msg: `Doanh trại ${city.name} hiện chứa tối đa ${maxGarrison} quân. Hãy nâng cấp Doanh trại!` };
+    const minReservePop = 12000;
+    if ((city.population || 0) - amount < minReservePop) {
+      return {
+        ok: false,
+        msg: `Dân số ${city.name} (${this.fmtPop(city.population)}) không đủ tráng đinh để mộ thêm ${this.fmtTroops(amount)} (cần giữ tối thiểu 1,2 vạn dân sản xuất — hãy Khẩn hoang / Cứu tế)!`
+      };
+    }
+
+    const { goldPerUnit, foodPerUnit } = this.getUnitRecruitUnitCost(city, unitType);
+    const goldCost = Math.max(10, Math.round(goldPerUnit * amount));
+    const foodCost = Math.max(5, Math.round(foodPerUnit * amount));
+
+    if (this.getActiveGold() < goldCost || this.getActiveFood() < foodCost) {
+      return { ok: false, msg: `Cần ${this.fmtGold(goldCost)} và ${this.fmtFood(foodCost)} để tuyển ${this.fmtTroops(amount)} ${meta.name}.` };
     }
 
     this.spendGold(goldCost);
     this.spendFood(foodCost);
     city.units[unitType] = (city.units[unitType] || 0) + amount;
-    city.population = Math.max(10000, city.population - amount);
-    return { ok: true, msg: `${city.name}: Tuyển thành công ${amount} ${meta.name} (-${goldCost} Vàng, -${foodCost} Lương)!` };
+    city.population = Math.max(minReservePop, city.population - amount);
+    return {
+      ok: true,
+      msg: `${city.name}: Tuyển thành công ${this.fmtTroops(amount)} ${meta.name} (Đồn trú: ${this.fmtTroops(this.getTotalUnits(city.units))}/${this.fmtTroops(maxGarrison)})!`
+    };
+  },
+
+  recruitCityTroopsMax(cityId, unitType, maxCapBatch = 25000) {
+    if (!this.canManageCity(cityId)) return { ok: false, msg: "Không thể tuyển quân tại thành này." };
+    const city = this.getCity(cityId);
+    const meta = UNIT_TYPES[unitType];
+    if (!city || !meta) return { ok: false, msg: "Binh chủng không hợp lệ." };
+    if (unitType === "navy" && !city.isNaval) {
+      return { ok: false, msg: `${city.name} không giáp sông lớn/biển để đóng Thủy quân!` };
+    }
+    const maxGarrison = this.getCityMaxGarrison(city);
+    const room = Math.max(0, maxGarrison - this.getTotalUnits(city.units));
+    if (room <= 0) {
+      return { ok: false, msg: `${city.name} đã đạt giới hạn đồn trú tối đa (${this.fmtTroops(maxGarrison)}).` };
+    }
+    const popAvail = Math.max(0, (city.population || 0) - 12000);
+    if (popAvail < 100) {
+      return { ok: false, msg: `Dân số ${city.name} cần trên 1,2 vạn dân để tiếp tục mộ binh.` };
+    }
+    const { goldPerUnit, foodPerUnit } = this.getUnitRecruitUnitCost(city, unitType);
+    const byGold = Math.floor(this.getActiveGold() / Math.max(0.1, goldPerUnit));
+    const byFood = Math.floor(this.getActiveFood() / Math.max(0.05, foodPerUnit));
+    const bestAmt = Math.min(room, popAvail, byGold, byFood, maxCapBatch);
+    if (bestAmt < 50) {
+      return { ok: false, msg: "Không đủ Vàng hoặc Lương thảo để mộ thêm đợt quân mới." };
+    }
+    return this.recruitCityTroops(cityId, unitType, bestAmt);
   },
 
   transferCityTroops(fromCityId, toCityId, amountRatio = 0.5) {
+    if (!this.canManageCity(fromCityId) || !this.canManageCity(toCityId) || fromCityId === toCityId) {
+      return { ok: false, msg: "Cần chọn 2 thành khác nhau thuộc quyền kiểm soát của ngài." };
+    }
+    const fromCity = this.getCity(fromCityId);
+    const totalFrom = this.getTotalUnits(fromCity?.units);
+    if (totalFrom <= 200) return { ok: false, msg: `${fromCity?.name || "Thành xuất phát"} cần giữ lại tối thiểu 200 quân thủ thành.` };
+
+    const maxRatio = Math.min(Number(amountRatio) || 0.5, (totalFrom - 200) / totalFrom);
+    const customUnits = {};
+    for (const k of Object.keys(UNIT_TYPES)) {
+      customUnits[k] = Math.floor((fromCity.units[k] || 0) * maxRatio);
+    }
+    return this.transferCustomCityTroops(fromCityId, toCityId, customUnits);
+  },
+
+  transferCustomCityTroops(fromCityId, toCityId, customUnits) {
     if (!this.canManageCity(fromCityId) || !this.canManageCity(toCityId) || fromCityId === toCityId) {
       return { ok: false, msg: "Cần chọn 2 thành khác nhau thuộc quyền kiểm soát của ngài." };
     }
@@ -818,19 +1221,217 @@ Object.assign(GameEngine, {
     if (!path) {
       return { ok: false, msg: "Hai thành chưa có tuyến đường nối liền qua lãnh thổ phe ta!" };
     }
+
+    const totalAvail = this.getTotalUnits(fromCity.units);
+    const toMax = this.getCityMaxGarrison(toCity);
+    const toCur = this.getTotalUnits(toCity.units);
+    let roomAtDest = Math.max(0, toMax - toCur);
+    if (roomAtDest <= 0) {
+      return { ok: false, msg: `${toCity.name} đã đầy sức chứa doanh trại (${this.fmtTroops(toMax)}).` };
+    }
+
+    const reqMove = {};
+    let reqTotal = 0;
+    for (const k of Object.keys(UNIT_TYPES)) {
+      if (k === "navy" && !toCity.isNaval) {
+        reqMove[k] = 0;
+        continue;
+      }
+      const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
+      const v = Math.max(0, Math.min(avail, Math.floor(Number(customUnits?.[k]) || 0)));
+      reqMove[k] = v;
+      reqTotal += v;
+    }
+
+    if (reqTotal <= 0) {
+      return { ok: false, msg: "Chưa có binh lực hợp lệ để điều động (Thủy quân không chuyển vào thành nội địa)." };
+    }
+
+    const maxCanLeave = Math.max(0, totalAvail - 200);
+    const allowedTotal = Math.min(reqTotal, maxCanLeave, roomAtDest);
+    if (allowedTotal <= 0) {
+      return { ok: false, msg: `Cần giữ lại tối thiểu 200 quân trấn giữ ${fromCity.name}.` };
+    }
+
+    const scale = allowedTotal < reqTotal ? allowedTotal / reqTotal : 1;
     let movedTotal = 0;
     for (const k of Object.keys(UNIT_TYPES)) {
-      const move = Math.floor((fromCity.units[k] || 0) * amountRatio);
-      if (move > 0) {
-        fromCity.units[k] -= move;
-        toCity.units[k] = (toCity.units[k] || 0) + move;
-        movedTotal += move;
+      const m = scale < 1 ? Math.floor(reqMove[k] * scale) : reqMove[k];
+      if (m > 0) {
+        fromCity.units[k] -= m;
+        toCity.units[k] = (toCity.units[k] || 0) + m;
+        movedTotal += m;
       }
     }
-    if (movedTotal <= 0) return { ok: false, msg: "Thành xuất phát không đủ quân để điều động." };
+    if (movedTotal <= 0) return { ok: false, msg: "Số quân điều động quá nhỏ." };
+
     const supply = this.calculateMarchFoodCost(movedTotal, path.length - 1);
-    this.spendFood(Math.min(this.getActiveFood(), supply));
-    return { ok: true, msg: `Đã điều động ${movedTotal} quân từ ${fromCity.name} sang ${toCity.name} (tiêu hao ${supply} lương tiếp tế).` };
+    if (this.getActiveFood() < supply) {
+      // Hoàn lại nếu không đủ lương tiếp tế
+      for (const k of Object.keys(UNIT_TYPES)) {
+        const m = scale < 1 ? Math.floor(reqMove[k] * scale) : reqMove[k];
+        if (m > 0) {
+          fromCity.units[k] += m;
+          toCity.units[k] -= m;
+        }
+      }
+      return { ok: false, msg: `Cần ${this.fmtFood(supply)} lương thảo tiếp tế cho ${path.length - 1} chặng hành quân!` };
+    }
+    this.spendFood(supply);
+
+    if (!Array.isArray(this.state.recentBattles)) this.state.recentBattles = [];
+    this.state.recentBattles.push({
+      fromId: fromCityId,
+      toId: toCityId,
+      color: "#2dd4bf",
+      isTransfer: true,
+      turn: this.getTurnIndex()
+    });
+
+    return {
+      ok: true,
+      movedTotal,
+      msg: `🚚 Đã điều động ${this.fmtTroops(movedTotal)} từ ${fromCity.name} sang ${toCity.name} (-${this.fmtFood(supply)} tiếp tế).`
+    };
+  },
+
+  /* ---------------- GOM BINH NHANH TRONG VÙNG KỀ CẬN (CHỌN SỐ QUÂN ĐỂ LẠI MỖI THÀNH) ---------------- */
+  getConnectedRegionalPlayerCities(targetCityId, scope = "2") {
+    const targetCity = this.getCity(targetCityId);
+    if (!targetCity || targetCity.owner !== "player_faction") return [];
+    const maxHops = scope === "province" ? 8 : Math.max(1, Math.min(5, Number(scope) || 2));
+    const queue = [{ id: targetCityId, hops: 0 }];
+    const visited = new Set([targetCityId]);
+    const list = [];
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur.hops >= maxHops) continue;
+      const cObj = this.getCity(cur.id);
+      if (!cObj) continue;
+      for (const nid of cObj.links) {
+        if (visited.has(nid)) continue;
+        const nb = this.getCity(nid);
+        if (!nb || nb.owner !== "player_faction") continue;
+        if (scope === "province" && nb.province !== targetCity.province) continue;
+        visited.add(nid);
+        const nextHops = cur.hops + 1;
+        list.push({ city: nb, hops: nextHops });
+        queue.push({ id: nid, hops: nextHops });
+      }
+    }
+    list.sort((a, b) => a.hops - b.hops || this.getTotalUnits(b.city.units) - this.getTotalUnits(a.city.units));
+    return list;
+  },
+
+  previewRegionalRally(targetCityId, scope = "2", keepPerCity = 1000) {
+    const targetCity = this.getCity(targetCityId);
+    if (!targetCity || targetCity.owner !== "player_faction") {
+      return { sources: [], totalMove: 0, foodCost: 0, maxCap: 0, curTarget: 0, keep: 1000 };
+    }
+    const keep = Math.max(200, Math.floor(Number(keepPerCity) || 1000));
+    const curTarget = this.getTotalUnits(targetCity.units);
+    const maxCap = this.getCityMaxGarrison(targetCity);
+    let roomLeft = Math.max(0, maxCap - curTarget);
+
+    const neighbors = this.getConnectedRegionalPlayerCities(targetCityId, scope);
+    const sources = [];
+    let totalMove = 0;
+    let foodCost = 0;
+
+    for (const { city: src, hops } of neighbors) {
+      if (roomLeft <= 0) break;
+      const srcTotal = this.getTotalUnits(src.units);
+      if (srcTotal <= keep) continue;
+
+      const immovableNavy = !targetCity.isNaval ? Math.floor(src.units.navy || 0) : 0;
+      const movablePool = Math.max(0, srcTotal - immovableNavy);
+      const keepFromMovable = Math.max(0, keep - immovableNavy);
+      const canSpare = Math.max(0, movablePool - keepFromMovable);
+      const takeTotal = Math.min(canSpare, roomLeft);
+      if (takeTotal <= 0) continue;
+
+      const unitMoves = {};
+      let acc = 0;
+      const mKeys = Object.keys(UNIT_TYPES).filter((k) => !(k === "navy" && !targetCity.isNaval) && (src.units[k] || 0) > 0);
+      for (let i = 0; i < mKeys.length; i++) {
+        const k = mKeys[i];
+        const share =
+          i === mKeys.length - 1
+            ? takeTotal - acc
+            : Math.min(src.units[k] || 0, Math.floor(((src.units[k] || 0) / Math.max(1, movablePool)) * takeTotal));
+        unitMoves[k] = Math.max(0, Math.min(src.units[k] || 0, share));
+        acc += unitMoves[k];
+      }
+      if (acc <= 0) continue;
+
+      const stepFood = Math.max(10, Math.round(this.calculateMarchFoodCost(acc, hops) * 0.65));
+      sources.push({ city: src, hops, moveCount: acc, unitMoves, stepFood, leftAfter: srcTotal - acc });
+      totalMove += acc;
+      foodCost += stepFood;
+      roomLeft -= acc;
+    }
+
+    return { sources, totalMove, foodCost, maxCap, curTarget, afterTarget: curTarget + totalMove, keep, neighborsCount: neighbors.length };
+  },
+
+  rallyRegionalTroops(targetCityId, scope = "2", keepPerCity = 1000) {
+    const targetCity = this.getCity(targetCityId);
+    if (!targetCity || !this.canManageCity(targetCityId)) {
+      return { ok: false, msg: "Thành tập kết không thuộc quyền điều hành của ngài." };
+    }
+    const plan = this.previewRegionalRally(targetCityId, scope, keepPerCity);
+    if (plan.neighborsCount === 0) {
+      return { ok: false, msg: `Chưa có thành phe ta nào nối liền trong phạm vi đã chọn quanh ${targetCity.name}.` };
+    }
+    if (plan.curTarget >= plan.maxCap) {
+      return { ok: false, msg: `${targetCity.name} đã đầy sức chứa doanh trại (${this.fmtTroops(plan.maxCap)}).` };
+    }
+    if (plan.totalMove <= 0 || plan.sources.length === 0) {
+      return {
+        ok: false,
+        msg: `Các thành lân cận đều đang có số quân <= mức giữ lại (${this.fmtTroops(plan.keep)}/thành), không có binh dư để gom!`
+      };
+    }
+    if (this.getActiveFood() < plan.foodCost) {
+      return {
+        ok: false,
+        msg: `Cần ${this.fmtFood(plan.foodCost)} lương thảo tiếp tế để gom ${this.fmtTroops(plan.totalMove)} về ${targetCity.name} (hiện có ${this.fmtFood(this.getActiveFood())}).`
+      };
+    }
+
+    this.spendFood(plan.foodCost);
+    if (!Array.isArray(this.state.recentBattles)) this.state.recentBattles = [];
+
+    for (const item of plan.sources) {
+      for (const [k, cnt] of Object.entries(item.unitMoves)) {
+        if (cnt > 0) {
+          item.city.units[k] = Math.max(0, (item.city.units[k] || 0) - cnt);
+          targetCity.units[k] = (targetCity.units[k] || 0) + cnt;
+        }
+      }
+      this.state.recentBattles.push({
+        fromId: item.city.id,
+        toId: targetCityId,
+        color: "#2dd4bf",
+        isTransfer: true,
+        turn: this.getTurnIndex()
+      });
+    }
+
+    if (plan.totalMove >= 8000) {
+      this.addChronicle(
+        "war",
+        `📯 Hội quân đại quy mô: ${plan.sources.length} thành vùng phụ cận điều ${this.fmtTroops(plan.totalMove)} hội sư về ${targetCity.name} (đại doanh đạt ${this.fmtTroops(plan.afterTarget)})!`
+      );
+    }
+
+    return {
+      ok: true,
+      movedTotal: plan.totalMove,
+      cityCount: plan.sources.length,
+      msg: `📯 Đã gom ${this.fmtTroops(plan.totalMove)} từ ${plan.sources.length} thành về ${targetCity.name} (mỗi thành giữ lại >= ${this.fmtTroops(plan.keep)}, tốn ${this.fmtFood(plan.foodCost)})!`
+    };
   },
 
   /* Đường hành quân tiến đánh hợp lệ: chỉ đi qua thành phe ta hoặc đồng minh, bước cuối đánh thành địch (không nhảy cóc qua quan ải địch!) */
@@ -1279,5 +1880,44 @@ Object.assign(GameEngine, {
       }
     }
     return actual;
+  },
+
+  autoResolveActiveBattle() {
+    const b = this.state.activeBattle;
+    if (!b || b.finished) return { ok: false, msg: "Không có trận chiến đang diễn ra." };
+    const mySide = b.playerIsDefender ? b.defender : b.attacker;
+    const foeSide = b.playerIsDefender ? b.attacker : b.defender;
+    const myCmd = this.getChar(mySide.commanderId);
+    const foeCmd = this.getChar(foeSide.commanderId);
+    const myEff = myCmd ? this.getEffectiveStats(myCmd) : { war: 70, int: 70, lead: 70 };
+    const foeEff = foeCmd ? this.getEffectiveStats(foeCmd) : { war: 65, int: 65, lead: 65 };
+
+    let guard = 0;
+    while (!b.finished && guard < 15) {
+      guard++;
+      let tac = "assault";
+      if (!b.playerIsDefender && !b.attacker.duelDone && myEff.war >= foeEff.war + 6) {
+        tac = "duel";
+      } else if (!b.playerIsDefender && (b.attacker.units.siege || 0) >= 120 && b.wallHp > 260) {
+        tac = "siege";
+      } else if (myEff.int >= foeEff.int + 10 && Math.random() < 0.5) {
+        tac = "fire";
+      } else if (b.playerIsDefender && this.getTotalUnits(mySide.units) < this.getTotalUnits(foeSide.units)) {
+        tac = "defend";
+      }
+      this.executeBattleRound(tac);
+    }
+
+    const targetCity = this.getCity(b.targetCityId);
+    const playerWon = (b.playerIsDefender && b.winner === "defender") || (!b.playerIsDefender && b.winner === "attacker");
+    const remMy = this.getTotalUnits(mySide.units);
+    this.state.activeBattle = null;
+    return {
+      ok: true,
+      playerWon,
+      msg: playerWon
+        ? `⚡ Tốc chiến đại thắng! Đã hạ ${targetCity?.name || "thành mục tiêu"} sau ${b.round} hiệp (quân còn ${this.fmtTroops(remMy)})!`
+        : `⚠️ Tốc chiến bất lợi trước ${targetCity?.name || "quân địch"}, đại quân thu binh bảo toàn lực lượng.`
+    };
   }
 });

@@ -296,7 +296,7 @@ Object.assign(GameUI, {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span class="char-card-name" data-char-id="${c.id}">${isRuler ? "👑 " : ""}${this.esc(c.name)} (${this.esc(c.courtesy)})</span>
               <span class="quality-tag ${c.quality}">${this.qualityLabel(c.quality)}</span>
-              <span class="badge-tag" style="font-size:10.5px;padding:1px 6px;border-color:${isMil ? "#b91c1c" : "#1d4ed8"};color:${isMil ? "#fca5a5" : "#93c5fd"}">${isMil ? "⚔️ Võ" : "📜 Văn"}</span>
+              <span class="badge-tag" style="font-size:11px;padding:1px 6px;border-color:${isMil ? "#b91c1c" : "#1d4ed8"};color:${isMil ? "#fca5a5" : "#93c5fd"}">${isMil ? "⚔️ Võ" : "📜 Văn"}</span>
             </div>
             <div style="font-size:11.5px;color:var(--text-muted)">
               ${GameEngine.getAge(c)} tuổi • ${prov.name} • ${fac ? `<strong style="color:${fac.color}">${this.esc(fac.name)}</strong>${isRuler ? " (Chủ soái)" : ""}` : "Tại Dã"}
@@ -383,40 +383,82 @@ Object.assign(GameUI, {
     this.milTargetCityId = selectedTargetId || null;
 
     const fromTotalTroops = GameEngine.getTotalUnits(fromCity.units);
+    const gBreak = GameEngine.getCityGarrisonBreakdown(fromCity);
+    const gPct = Math.min(100, Math.round((fromTotalTroops / Math.max(1, gBreak.max)) * 100));
+    if (this.rallyScope === undefined) this.rallyScope = "2";
+    if (this.rallyKeepPerCity === undefined) this.rallyKeepPerCity = 1000;
 
     container.innerHTML = `
       <div class="filter-strip">
         <strong>Căn Cứ Quân Sự Đang Chọn:</strong>
         <select id="sel-mil-city" class="ink-select">
-          ${myCities.map((c) => `<option value="${c.id}" ${c.id === fromCity.id ? "selected" : ""}>${this.esc(c.name)} — ${GameEngine.getTotalUnits(c.units).toLocaleString("vi-VN")} quân</option>`).join("")}
+          ${myCities
+            .map(
+              (c) =>
+                `<option value="${c.id}" ${c.id === fromCity.id ? "selected" : ""}>${this.esc(c.name)} — ${GameEngine.fmtTroops(GameEngine.getTotalUnits(c.units))} / ${GameEngine.formatVan(GameEngine.getCityMaxGarrison(c))}</option>`
+            )
+            .join("")}
         </select>
+        <button type="button" class="btn-imperial btn-xs" id="btn-mil-open-quick-march" title="Chuyển ra Bản đồ để nhấn vào thành liền kề điều quân / đánh nhanh">
+          ⚡ Kéo Quân Nhanh Trên Bản Đồ
+        </button>
         <span style="font-size:12px;color:var(--text-muted);margin-left:auto">
           Khắc chế: 🐎 Kỵ &gt; 🛡️ Bộ &gt; 🏹 Cung &gt; 🐎 Kỵ • ⛵ Thủy x1.45 vùng sông • 🛞 Công thành x3 phá tường/ải
         </span>
       </div>
 
-      <h3 class="panel-heading" style="margin-bottom:10px"><span>壹</span> Tuyển Mộ 5 Binh Chủng Tại ${this.esc(fromCity.name)}</h3>
-      <div class="cards-grid" style="margin-bottom:18px">
+      <!-- Thanh Sức Chứa Đại Doanh (Tối Đa 10 Vạn Quân) -->
+      <div class="garrison-capacity-card">
+        <div class="garrison-cap-top">
+          <div>
+            <strong>⛺ Quy Mô Đại Doanh ${this.esc(fromCity.name)}:</strong>
+            <span class="garrison-cap-nums">${GameEngine.fmtTroops(fromTotalTroops)} / ${GameEngine.fmtTroops(gBreak.max)}</span>
+            ${gBreak.reached10Van ? `<span class="origin-badge gold">★ ĐẠT ĐẠI DOANH 10 VẠN QUÂN</span>` : `<small style="color:var(--text-muted)">(Tối đa có thể mở tới 10 vạn quân khi đủ điều kiện)</small>`}
+          </div>
+          <span style="font-size:12px;color:var(--text-warm)">Còn trống: <strong>${GameEngine.fmtTroops(Math.max(0, gBreak.max - fromTotalTroops))}</strong> • Dân số: <strong>${GameEngine.fmtPop(fromCity.population)}</strong></span>
+        </div>
+        <div class="garrison-bar-track">
+          <div class="garrison-bar-fill ${gPct >= 92 ? "crimson" : gPct >= 70 ? "gold" : "jade"}" style="width:${gPct}%"></div>
+        </div>
+        <div class="garrison-cond-pills">
+          <span class="cond-pill ok">🏯 Nền cấp ${fromCity.tier}: +${GameEngine.formatVan(gBreak.baseTier)}</span>
+          <span class="cond-pill ${gBreak.barracksLv >= 10 ? "ok" : ""}">⛺ Doanh Trại Lv.${gBreak.barracksLv}/10: +${GameEngine.formatVan(gBreak.barracksCap)} ${gBreak.barracksLv < 10 ? "(Lv.10 mở 5,2 vạn)" : "✓"}</span>
+          <span class="cond-pill ${gBreak.wallLv >= 8 ? "ok" : ""}">🧱 Tường Lv.${gBreak.wallLv}/10: +${GameEngine.formatVan(gBreak.wallCap)}</span>
+          <span class="cond-pill ${gBreak.popCap >= 15000 ? "ok" : ""}">👥 Dân số: +${GameEngine.formatVan(gBreak.popCap)}/1,8 vạn</span>
+          <span class="cond-pill ${gBreak.orderCap > 0 ? "ok" : ""}">❤️ Dân tâm ${fromCity.publicOrder}%: ${gBreak.orderCap > 0 ? "+5.000 ✓" : "cần >=80% (+5.000)"}</span>
+          <span class="cond-pill ${gBreak.govCap > 0 ? "ok" : ""}">🎖️ Thái thú Thống ${gBreak.govLead}: ${gBreak.govCap > 0 ? `+${GameEngine.formatVan(gBreak.govCap)} ✓` : "cần >=82 (+5.000~9.000)"}</span>
+          ${gBreak.stageCap > 0 ? `<span class="cond-pill ok">👑 Tước vị Vương/Đế: +${GameEngine.formatVan(gBreak.stageCap)} ✓</span>` : `<span class="cond-pill">👑 Xưng Vương/Đế: +5.000~1 vạn</span>`}
+        </div>
+      </div>
+
+      <div class="section-header-bar">
+        <h3 class="panel-heading"><span>壹</span> Tuyển Mộ 5 Binh Chủng Tại ${this.esc(fromCity.name)}</h3>
+        <span class="section-sub-hint">Mùa Xuân giảm 20% phí mộ binh • Xưởng Rèn Lv.${fromCity.buildings.forge} giảm thêm ${Math.min(25, (fromCity.buildings.forge - 1) * 3)}%</span>
+      </div>
+      <div class="cards-grid unit-recruit-grid" style="margin-bottom:18px">
         ${Object.values(UNIT_TYPES)
-          .map(
-            (ut) => `
-          <div class="ink-card">
-            <div style="display:flex;justify-content:space-between">
-              <strong style="color:var(--border-gold)">${ut.icon} ${ut.name}</strong>
-              <span>Hiện có: <strong>${(fromCity.units[ut.id] || 0).toLocaleString("vi-VN")}</strong></span>
+          .map((ut) => {
+            const disabledNavy = ut.id === "navy" && !fromCity.isNaval;
+            return `
+          <div class="ink-card ${disabledNavy ? "card-muted" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <strong style="color:var(--border-gold-bright)">${ut.icon} ${ut.name}</strong>
+              <span class="stat-chip">${GameEngine.fmtTroops(fromCity.units[ut.id] || 0)}</span>
             </div>
-            <p style="margin:0;font-size:11.5px;color:var(--text-muted)">${ut.desc}</p>
+            <p style="margin:0;font-size:11.5px;color:var(--text-muted)">${ut.desc}${disabledNavy ? " (Thành không giáp sông/biển)" : ""}</p>
             <div class="card-footer-btns">
-              <button type="button" class="btn-gold btn-xs" data-rec-unit="${ut.id}" data-amt="250">+250 quân</button>
-              <button type="button" class="btn-jade btn-xs" data-rec-unit="${ut.id}" data-amt="1000">+1.000 quân</button>
+              <button type="button" class="btn-ink btn-xs" data-rec-unit="${ut.id}" data-amt="250" ${disabledNavy ? "disabled" : ""}>+250</button>
+              <button type="button" class="btn-gold btn-xs" data-rec-unit="${ut.id}" data-amt="1000" ${disabledNavy ? "disabled" : ""}>+1.000</button>
+              <button type="button" class="btn-jade btn-xs" data-rec-unit="${ut.id}" data-amt="5000" ${disabledNavy ? "disabled" : ""}>+5.000</button>
+              <button type="button" class="btn-wood-plaque btn-xs" data-rec-max="${ut.id}" ${disabledNavy ? "disabled" : ""} title="Tuyển tối đa theo Vàng, Lương, Dân số và sức chứa Đại doanh (mỗi đợt tới 2,5 vạn)">⚡ Tối đa</button>
             </div>
           </div>
-        `
-          )
+        `;
+          })
           .join("")}
       </div>
 
-      <div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+      <div class="military-command-grid">
         <div class="ink-card">
           <h4>⚔️ Xuất Chinh Phạt Địch (Từ ${this.esc(fromCity.name)})</h4>
           ${
@@ -483,18 +525,68 @@ Object.assign(GameUI, {
           }
         </div>
 
-        <div class="ink-card">
-          <h4>🚚 Điều Động Chuyển Quân Giữa Các Thành Phe Ta</h4>
-          <div class="form-group">
-            <label>Chuyển 50% binh lực từ ${this.esc(fromCity.name)} tới thành:</label>
-            <select id="sel-transfer-dst" class="ink-select">
-              ${myCities
-                .filter((c) => c.id !== fromCity.id)
-                .map((c) => `<option value="${c.id}">${this.esc(c.name)} (${GameEngine.getTotalUnits(c.units)} quân)</option>`)
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <!-- KHỐI GOM BINH NHANH TRONG VÙNG KỀ CẬN -->
+          <div class="ink-card">
+            <h4>📯 Gom Binh Nhanh Vùng Phụ Cận Về ${this.esc(fromCity.name)}</h4>
+            <div style="font-size:12px;color:var(--text-muted)">
+              Hội quân từ các thành phe ta nối liền quanh <strong>${this.esc(fromCity.name)}</strong>, tự động để lại đúng định mức quân phòng thủ ở từng thành sau khi gom.
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Phạm vi vùng gom binh:</label>
+                <select id="sel-rally-scope" class="ink-select">
+                  <option value="1" ${this.rallyScope === "1" ? "selected" : ""}>1 chặng (Các thành liền kề)</option>
+                  <option value="2" ${this.rallyScope === "2" ? "selected" : ""}>2 chặng (Vùng phụ cận)</option>
+                  <option value="3" ${this.rallyScope === "3" ? "selected" : ""}>3 chặng (Đại quân khu)</option>
+                  <option value="province" ${this.rallyScope === "province" ? "selected" : ""}>Cùng Châu nối liền (${this.esc(GameEngine.getProvinceMeta(fromCity.province).name)})</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Số binh để lại mỗi thành sau khi gom (tối thiểu 200):</label>
+                <input type="number" id="inp-rally-keep" min="200" max="50000" step="100" value="${this.rallyKeepPerCity}" />
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <small style="color:var(--text-muted)">Mức giữ lại nhanh:</small>
+              ${[200, 500, 1000, 2000, 3000, 5000]
+                .map(
+                  (kv) =>
+                    `<button type="button" class="btn-ink btn-xs" data-rally-keep="${kv}">${kv.toLocaleString("vi-VN")}</button>`
+                )
                 .join("")}
-            </select>
+            </div>
+            <div id="mil-rally-preview" class="campaign-forecast-box" style="margin-bottom:4px"></div>
+            <button type="button" id="btn-exec-rally" class="btn-jade" ${myCities.length < 2 ? "disabled" : ""}>
+              📯 Phát Lệnh Gom Binh Về ${this.esc(fromCity.name)}
+            </button>
           </div>
-          <button type="button" id="btn-transfer-troops" class="btn-ink" ${myCities.length < 2 ? "disabled" : ""}>🚩 Điều Động Tiếp Viện</button>
+
+          <!-- KHỐI ĐIỀU ĐỘNG ĐƠN LẺ GIỮA 2 THÀNH -->
+          <div class="ink-card">
+            <h4>🚚 Điều Động Tiếp Viện Giữa 2 Thành</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Thành nhận tiếp viện:</label>
+                <select id="sel-transfer-dst" class="ink-select">
+                  ${myCities
+                    .filter((c) => c.id !== fromCity.id)
+                    .map((c) => `<option value="${c.id}">${this.esc(c.name)} (${GameEngine.fmtTroops(GameEngine.getTotalUnits(c.units))})</option>`)
+                    .join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Tỷ lệ điều động từ ${this.esc(fromCity.name)}:</label>
+                <select id="sel-transfer-ratio" class="ink-select">
+                  <option value="0.25">25% binh lực</option>
+                  <option value="0.5" selected>50% binh lực</option>
+                  <option value="0.75">75% binh lực</option>
+                  <option value="0.95">Tối đa (giữ 200 quân)</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" id="btn-transfer-troops" class="btn-ink" ${myCities.length < 2 ? "disabled" : ""}>🚩 Điều Động Tiếp Viện</button>
+          </div>
         </div>
       </div>
     `;
@@ -548,22 +640,81 @@ Object.assign(GameUI, {
       if (isWinter) alerts.push("❄️ Mùa Đông giá rét: hao phí lương thảo tiếp tế x2!");
 
       box.innerHTML = `
-        <div style="font-weight:700;color:var(--border-gold);margin-bottom:4px">📋 Dự Báo Chiến Dịch (${hops} chặng tiếp tế)</div>
-        <div style="color:var(--text-muted);margin-bottom:4px">Tuyến hành quân: <strong style="color:var(--text-primary)">${this.esc(routeNames)}</strong></div>
+        <div style="font-weight:700;color:var(--border-gold-bright);margin-bottom:4px">📋 Dự Báo Chiến Dịch (${hops} chặng tiếp tế)</div>
+        <div style="color:var(--text-muted);margin-bottom:4px">Tuyến hành quân: <strong style="color:var(--text-ivory)">${this.esc(routeNames)}</strong></div>
         <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px">
           <span>⚔️ Xuất kích: <strong style="color:${sentTroops >= 200 ? "#86efac" : "#f87171"}">${GameEngine.fmtTroops(sentTroops)}</strong></span>
-          <span>🛡️ Giữ thành: <strong style="color:${keptTroops >= 200 ? "var(--text-primary)" : "#f87171"}">${GameEngine.fmtTroops(keptTroops)}</strong></span>
+          <span>🛡️ Giữ thành: <strong style="color:${keptTroops >= 200 ? "var(--text-ivory)" : "#f87171"}">${GameEngine.fmtTroops(keptTroops)}</strong></span>
           <span>🏯 Quân địch: <strong style="color:#fca5a5">${GameEngine.fmtTroops(enemyTroops)}</strong> (Tường Lv.${ec.buildings?.wall || 1})</span>
           <span>🌾 Lương cần: <strong style="color:${activeFood >= foodCost ? "#fcd34d" : "#f87171"}">${GameEngine.fmtFood(foodCost)}</strong></span>
         </div>
         ${alerts.length ? `<div style="color:#fca5a5;margin-top:4px;line-height:1.45">${alerts.join("<br/>")}</div>` : `<div style="color:#86efac">✅ Điều kiện hành quân, binh lực &amp; lương thảo đều sẵn sàng!</div>`}
       `;
     };
+
+    const updateRallyPreview = () => {
+      const rBox = container.querySelector("#mil-rally-preview");
+      if (!rBox) return;
+      const scope = container.querySelector("#sel-rally-scope")?.value || "2";
+      const keep = Math.max(200, Math.floor(Number(container.querySelector("#inp-rally-keep")?.value) || 1000));
+      this.rallyScope = scope;
+      this.rallyKeepPerCity = keep;
+      const plan = GameEngine.previewRegionalRally(fromCity.id, scope, keep);
+      const activeFood = GameEngine.getActiveFood();
+      if (plan.neighborsCount === 0) {
+        rBox.innerHTML = `<span style="color:var(--text-muted)">Chưa có thành phe ta nào nối liền trong phạm vi này quanh ${this.esc(fromCity.name)}.</span>`;
+        return;
+      }
+      if (plan.totalMove <= 0) {
+        rBox.innerHTML = `<span style="color:var(--text-muted)">Có ${plan.neighborsCount} thành lân cận trong vùng, nhưng chưa thành nào dư quân trên mức giữ lại <strong>${GameEngine.fmtTroops(plan.keep)}</strong>/thành (hoặc ${this.esc(fromCity.name)} đã đầy doanh trại).</span>`;
+        return;
+      }
+      const srcListTxt = plan.sources
+        .slice(0, 5)
+        .map((s) => `${this.esc(s.city.name)} (+${GameEngine.formatVan(s.moveCount)}, giữ ${GameEngine.formatVan(s.leftAfter)})`)
+        .join(" • ");
+      rBox.innerHTML = `
+        <div style="font-weight:700;color:#99f6e4;margin-bottom:3px">
+          📯 Dự kiến gom: +${GameEngine.fmtTroops(plan.totalMove)} từ ${plan.sources.length}/${plan.neighborsCount} thành trong vùng
+        </div>
+        <div style="color:var(--text-warm);margin-bottom:3px">
+          Sau khi gom tại ${this.esc(fromCity.name)}: <strong>${GameEngine.fmtTroops(plan.afterTarget)} / ${GameEngine.fmtTroops(plan.maxCap)}</strong> • Lương tiếp tế: <strong style="color:${activeFood >= plan.foodCost ? "#fde047" : "#f87171"}">${GameEngine.fmtFood(plan.foodCost)}</strong>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-muted)">Chi tiết: ${srcListTxt}${plan.sources.length > 5 ? ` và ${plan.sources.length - 5} thành khác` : ""}</div>
+      `;
+    };
+
     updateForecast();
+    updateRallyPreview();
 
     container.querySelector("#sel-mil-city").addEventListener("change", (e) => {
       this.milFromCityId = e.target.value;
       this.renderMilitaryPage(container);
+    });
+
+    container.querySelector("#btn-mil-open-quick-march")?.addEventListener("click", () => {
+      this.switchTab("map");
+      MapRenderer.centerOnCity(fromCity.id);
+      MapRenderer.enterQuickMarch(fromCity.id);
+    });
+
+    container.querySelector("#sel-rally-scope")?.addEventListener("change", updateRallyPreview);
+    container.querySelector("#inp-rally-keep")?.addEventListener("input", updateRallyPreview);
+    container.querySelectorAll("[data-rally-keep]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = container.querySelector("#inp-rally-keep");
+        if (inp) inp.value = btn.dataset.rallyKeep;
+        updateRallyPreview();
+      });
+    });
+
+    container.querySelector("#btn-exec-rally")?.addEventListener("click", () => {
+      const scope = container.querySelector("#sel-rally-scope")?.value || "2";
+      const keep = Math.max(200, Math.floor(Number(container.querySelector("#inp-rally-keep")?.value) || 1000));
+      const r = GameEngine.rallyRegionalTroops(fromCity.id, scope, keep);
+      if (r.ok) SoundEngine.playWarDrum();
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
     });
 
     const selTarget = container.querySelector("#sel-atk-target");
@@ -574,7 +725,6 @@ Object.assign(GameUI, {
       });
     }
 
-    // Đồng bộ thanh trượt <-> ô nhập số cho 5 binh chủng
     container.querySelectorAll(".deploy-unit-range").forEach((rng) => {
       rng.addEventListener("input", () => {
         const u = rng.dataset.unit;
@@ -603,7 +753,6 @@ Object.assign(GameUI, {
           const ratio = fromTotalTroops > 200 ? Math.min(0.5, (fromTotalTroops - 200) / fromTotalTroops) : 0;
           for (const k of Object.keys(UNIT_TYPES)) next[k] = Math.floor((fromCity.units[k] || 0) * ratio);
         } else if (mode === "max") {
-          // Lấy tối đa nhưng vẫn giữ đúng 200 quân thủ thành
           let keepLeft = 200;
           for (const k of Object.keys(UNIT_TYPES)) {
             const avail = Math.max(0, Math.floor(fromCity.units[k] || 0));
@@ -620,6 +769,15 @@ Object.assign(GameUI, {
     container.querySelectorAll("[data-rec-unit]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const r = GameEngine.recruitCityTroops(fromCity.id, btn.dataset.recUnit, Number(btn.dataset.amt));
+        if (r.ok) SoundEngine.playWarDrum();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-rec-max]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.recruitCityTroopsMax(fromCity.id, btn.dataset.recMax);
         if (r.ok) SoundEngine.playWarDrum();
         this.toast(r.msg, r.ok ? "jade" : "crimson");
         this.refreshAll();
@@ -645,7 +803,8 @@ Object.assign(GameUI, {
     if (btnTr) {
       btnTr.addEventListener("click", () => {
         const dstId = container.querySelector("#sel-transfer-dst")?.value;
-        const r = GameEngine.transferCityTroops(fromCity.id, dstId, 0.5);
+        const ratio = Number(container.querySelector("#sel-transfer-ratio")?.value) || 0.5;
+        const r = GameEngine.transferCityTroops(fromCity.id, dstId, ratio);
         this.toast(r.msg, r.ok ? "jade" : "crimson");
         this.refreshAll();
       });
@@ -851,58 +1010,85 @@ Object.assign(GameUI, {
               const curRank = STAGE_ORDER[st.stage] || 1;
               return `
         <div class="ink-card" style="margin-bottom:18px">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-            <h4>🎖️ Quan Chế Nội Các — Cấp hiện tại: <span style="color:#fde047">${stageLabels[st.stage] || "Chư Hầu"}</span></h4>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px">
+          <div class="court-cabinet-head">
+            <div>
+              <h4>🎖️ Quan Chế Nội Các — Cấp hiện tại: <span style="color:#fde047">${stageLabels[st.stage] || "Chư Hầu"}</span></h4>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">
+                Sắc phong văn thần võ tướng đúng sở trường để kích hoạt đại buff toàn quốc (${ministers.length} đại thần khả dụng).
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px">
               <span class="stat-chip">🪙 +${Math.round(cab.goldRate * 100)}% Vàng</span>
               <span class="stat-chip">🌾 +${Math.round(cab.foodRate * 100)}% Lương</span>
               <span class="stat-chip">⚔️ +${Math.round(cab.combatBonus * 100)}% Chiến lực</span>
               <span class="stat-chip">📚 +${Math.round(cab.techRate * 100)}% Khoa kỹ</span>
-              <span class="stat-chip">💰 Bổng: -${cab.totalSalary}V/tháng</span>
+              <span class="stat-chip">💰 Bổng: -${cab.totalSalary} lượng/tháng</span>
             </div>
           </div>
 
           ${
             ministers.length > 0
               ? `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px">
-              <select id="sel-title-char" class="ink-select" style="min-width:210px">
-                ${ministers.map((m) => `<option value="${m.id}">${this.esc(m.name)} (Võ ${m.war} • Trí ${m.int} • Chính ${m.pol} • Hiện: ${this.esc(m.courtTitle || "Tự do")})</option>`).join("")}
-              </select>
-              <select id="sel-title-name" class="ink-select" style="min-width:240px">
-                ${availTitles.map((ct) => `<option value="${ct.id}">[${stageLabels[ct.minStage].replace("Quan Chế ", "")}] ${ct.name} (Tối đa ${ct.maxSlots})</option>`).join("")}
-              </select>
-              <button type="button" id="btn-grant-title" class="btn-gold btn-sm">📜 Sắc Phong Quan Tước</button>
+            <div class="court-quick-toolbar">
+              <div class="court-quick-btns">
+                <button type="button" id="btn-court-auto-opt" class="btn-gold btn-xs" title="Tự động phân bổ lại toàn bộ các ghế Nội các cho văn võ tối ưu nhất theo tước vị hiện tại">
+                  ⚡ Bổ Nhiệm Nhanh Tối Ưu Toàn Nội Các
+                </button>
+                <button type="button" id="btn-court-auto-fill" class="btn-jade btn-xs" title="Chỉ điền tướng chưa có chức quan vào các ghế đang khuyết, giữ nguyên người cũ">
+                  📜 Lấp Đầy Chức Khuyết
+                </button>
+                <button type="button" id="btn-court-revoke-all" class="btn-ink btn-xs">
+                  🔄 Thu Hồi Toàn Bộ Ấn Tín
+                </button>
+              </div>
+              <div class="court-manual-assign">
+                <select id="sel-title-char" class="ink-select" style="min-width:205px">
+                  ${ministers.map((m) => `<option value="${m.id}">${this.esc(m.name)} (Võ ${m.war}•Trí ${m.int}•Chính ${m.pol} • ${this.esc(m.courtTitle || "Tự do")})</option>`).join("")}
+                </select>
+                <select id="sel-title-name" class="ink-select" style="min-width:225px">
+                  ${availTitles.map((ct) => `<option value="${ct.id}">[${stageLabels[ct.minStage].replace("Quan Chế ", "")}] ${ct.name} (Tối đa ${ct.maxSlots})</option>`).join("")}
+                </select>
+                <button type="button" id="btn-grant-title" class="btn-wood-plaque btn-xs">📜 Sắc Phong Thủ Công</button>
+              </div>
             </div>
           `
               : `<p style="margin:4px 0;font-size:12px;color:var(--text-muted)">Hãy chiêu mộ thêm danh tướng để bổ nhiệm vào các chức vụ Nội các.</p>`
           }
 
-          <div class="cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px">
+          <div class="court-office-grid">
             ${COURT_TITLES.map((ct) => {
               const unlocked = (STAGE_ORDER[ct.minStage] || 1) <= curRank;
               const holders = ministers.filter((m) => m.courtTitle === ct.name);
+              const hasOpenSlot = unlocked && holders.length < (ct.maxSlots || 1);
+              const recChar = hasOpenSlot && GameEngine.getRecommendedMinisterForTitle ? GameEngine.getRecommendedMinisterForTitle(ct.id) : null;
               const lockTag =
                 ct.minStage === "emperor" ? "🔒 Mở khi Xưng Đế" : ct.minStage === "king" ? "🔒 Mở khi Xưng Vương" : "Quân Phiệt";
               return `
-                <div style="background:#161310;border:1px solid ${unlocked ? (holders.length ? "#d4af37" : "rgba(200,164,93,0.3)") : "rgba(120,113,108,0.22)"};border-radius:4px;padding:8px;opacity:${unlocked ? "1" : "0.58"}">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
-                    <strong style="color:${unlocked ? "#fde047" : "#a8a29e"};font-size:12.5px">${ct.name}</strong>
-                    <span class="origin-badge ${unlocked ? "gold" : ""}" style="font-size:9.5px">${unlocked ? `${holders.length}/${ct.maxSlots} ghế` : lockTag}</span>
+                <div class="court-office-card ${unlocked ? (holders.length ? "filled" : "open") : "locked"}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                    <strong style="color:${unlocked ? "#fef08a" : "#9e907d"};font-size:13px">${ct.name}</strong>
+                    <span class="origin-badge ${unlocked ? (holders.length >= ct.maxSlots ? "jade" : "gold") : ""}">${unlocked ? `${holders.length}/${ct.maxSlots} ghế` : lockTag}</span>
                   </div>
-                  <div style="font-size:11px;color:var(--text-muted);margin:3px 0">${ct.desc}</div>
-                  <div style="font-size:11px;color:#e7cba0">
+                  <div style="font-size:11.5px;color:var(--text-muted)">${ct.desc} <small style="color:var(--text-dim)">(-${ct.salary}V/th)</small></div>
+                  <div class="court-holders-row">
                     ${
                       holders.length > 0
                         ? holders
                             .map(
                               (h) =>
-                                `<span class="kin-link" data-char-id="${h.id}">${this.esc(h.name)}</span><button type="button" class="btn-ink btn-xs" style="padding:1px 5px;font-size:10px" data-revoke-title="${h.id}">Bãi</button>`
+                                `<span class="holder-chip"><span class="kin-link" data-char-id="${h.id}">${this.esc(h.name)}</span><button type="button" class="btn-ink btn-xs" style="padding:1px 6px;font-size:11px" data-revoke-title="${h.id}" title="Bãi miễn">✕</button></span>`
                             )
-                            .join(" ")
-                        : `<span style="color:var(--text-dim)">Đang khuyết chức</span>`
+                            .join("")
+                        : `<span style="color:var(--text-dim);font-size:11.5px">Đang khuyết chức</span>`
                     }
                   </div>
+                  ${
+                    recChar
+                      ? `<button type="button" class="btn-jade btn-xs court-rec-btn" data-quick-title="${ct.id}" data-quick-char="${recChar.id}">
+                          ⚡ Đề cử: ${this.esc(recChar.name)} (${ct.category === "military" ? `Thống ${recChar.lead}/Võ ${recChar.war}` : `Chính ${recChar.pol}/Trí ${recChar.int}`})
+                        </button>`
+                      : ""
+                  }
                 </div>
               `;
             }).join("")}
@@ -913,8 +1099,8 @@ Object.assign(GameUI, {
           : ""
       }
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <h3 class="panel-heading" style="margin:0;border:none"><span>📜</span> Tóm Lược Quốc Sách Khoa Kỹ (Điểm hiện có: ${st.resources.techPoints})</h3>
+      <div class="section-header-bar">
+        <h3 class="panel-heading"><span>📜</span> Tóm Lược Quốc Sách Khoa Kỹ (Điểm hiện có: ${st.resources.techPoints})</h3>
         <button type="button" class="btn-wood-plaque btn-sm" data-nav="tech">Mở Toàn Bộ Cây Khoa Kỹ ▶</button>
       </div>
       <div class="cards-grid">
@@ -967,6 +1153,36 @@ Object.assign(GameUI, {
         const r = GameEngine.buyMerchantItem(btn.dataset.buyTr);
         if (r.ok) SoundEngine.playCoin();
         this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelector("#btn-court-auto-opt")?.addEventListener("click", () => {
+      const r = GameEngine.autoAssignCourtTitles("reoptimize");
+      if (r.ok) SoundEngine.playCourtBell();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+
+    container.querySelector("#btn-court-auto-fill")?.addEventListener("click", () => {
+      const r = GameEngine.autoAssignCourtTitles("fill_empty");
+      if (r.ok) SoundEngine.playCourtBell();
+      this.toast(r.msg, r.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+
+    container.querySelector("#btn-court-revoke-all")?.addEventListener("click", () => {
+      const r = GameEngine.revokeAllCourtTitles();
+      SoundEngine.playClick();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+
+    container.querySelectorAll("[data-quick-title]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.grantCourtTitle(btn.dataset.quickChar, btn.dataset.quickTitle);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
         this.refreshAll();
       });
     });

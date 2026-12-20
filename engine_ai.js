@@ -2,76 +2,86 @@
    Sinh nở, Tuổi tác năm mới, AI Chư hầu, Sự kiện lịch sử & Lưu/Tải */
 
 Object.assign(GameEngine, {
-  tickFamilyBirths() {
+  deliverChildForMother(mother) {
+    if (!mother || !mother.alive) return null;
     const p = this.getPlayer();
+    const father = this.getChar(mother.pregnantFatherId) || p;
+    const childGender = Math.random() < 0.54 ? "M" : "F";
+    const surname = father?.surname || father?.name?.split(" ")[0] || "Lý";
+    const given = this.pick(childGender === "M" ? NAME_POOL.maleGiven : NAME_POOL.femaleGiven);
+    const courtesy = this.pick(childGender === "M" ? NAME_POOL.maleCourtesy : NAME_POOL.femaleCourtesy);
+    const cid = `child_${this.state.year}_${Math.random().toString(36).slice(2, 6)}`;
+
+    const geneBonus = Number(mother.pregnantGeneBonus) || 0;
+    const avgStat = (k) => Math.round(((father?.[k] || 70) + (mother?.[k] || 70)) * 0.44 + this.randInt(5, 16) + geneBonus);
+    const legChance = geneBonus >= 6 ? 0.52 : 0.3;
+    const quality = Math.random() < legChance ? "legendary" : Math.random() < 0.78 ? "epic" : "rare";
+
+    this.state.characters[cid] = {
+      id: cid,
+      name: `${surname} ${given}`,
+      surname,
+      courtesy,
+      gender: childGender,
+      role: childGender === "M" ? "war" : "scholar",
+      birthYear: this.state.year,
+      appearYear: this.state.year,
+      lifespan: this.randInt(65, 80),
+      appeared: true,
+      alive: true,
+      deathYear: null,
+      deathCause: null,
+      province: p?.province || mother.province,
+      cityId: p?.cityId || mother.cityId,
+      faction: this.state.playerFactionId || "player_retinue",
+      isPrisonerOf: null,
+      quality,
+      difficulty: 1,
+      visitCount: 0,
+      intimacy: 100,
+      war: this.clamp(avgStat("war"), 38, 96),
+      int: this.clamp(avgStat("int"), 38, 96),
+      pol: this.clamp(avgStat("pol"), 38, 96),
+      lead: this.clamp(avgStat("lead"), 38, 96),
+      cha: this.clamp(avgStat("cha"), 48, 97),
+      loyalty: 100,
+      health: 100,
+      wounded: false,
+      equipped: { weapon: null, horse: null, book: null },
+      skill: { ...(father?.skill || { name: "Long Phượng Kỳ Tài", desc: "Hậu duệ thế gia văn võ song toàn." }) },
+      bio: `${childGender === "M" ? "Công tử" : "Ái nữ"} của ${father?.name || "Chúa công"} và ${mother.name}, sinh năm ${this.state.year}.`,
+      courtTitle: childGender === "M" ? "Thế Tử" : "Quận Chúa",
+      fatherId: father?.id || null,
+      motherId: mother.id,
+      spouses: [],
+      consortRank: null,
+      children: [],
+      swornIds: [],
+      mentorId: null,
+      pregnantMonths: 0,
+      pregnantFatherId: null,
+      pregnantGeneBonus: 0
+    };
+
+    if (father && !father.children.includes(cid)) father.children.push(cid);
+    if (!mother.children.includes(cid)) mother.children.push(cid);
+    mother.pregnantMonths = 0;
+    mother.pregnantFatherId = null;
+    mother.pregnantGeneBonus = 0;
+
+    this.addChronicle(
+      "hero",
+      `👶 Lân nhi giáng thế! ${mother.name} hạ sinh ${childGender === "M" ? "quý tử" : "ái nữ"} đặt tên là ${surname} ${given} (Tư chất ${quality === "legendary" ? "Huyền Thoại" : quality === "epic" ? "Kỳ Tài" : "Tinh Anh"})!`
+    );
+    return this.state.characters[cid];
+  },
+
+  tickFamilyBirths() {
     for (const ch of Object.values(this.state.characters)) {
       if (!ch.alive || !ch.pregnantMonths || ch.pregnantMonths <= 0) continue;
       ch.pregnantMonths -= 1;
-      if (ch.pregnantMonths === 0) {
-        const father = this.getChar(ch.pregnantFatherId) || p;
-        const mother = ch;
-        const childGender = Math.random() < 0.54 ? "M" : "F";
-        const surname = father?.surname || father?.name?.split(" ")[0] || "Lý";
-        const given = this.pick(childGender === "M" ? NAME_POOL.maleGiven : NAME_POOL.femaleGiven);
-        const courtesy = this.pick(childGender === "M" ? NAME_POOL.maleCourtesy : NAME_POOL.femaleCourtesy);
-        const cid = `child_${this.state.year}_${Math.random().toString(36).slice(2, 6)}`;
-
-        const avgStat = (k) => Math.round(((father?.[k] || 70) + (mother?.[k] || 70)) * 0.44 + this.randInt(4, 16));
-        const quality = Math.random() < 0.3 ? "legendary" : Math.random() < 0.7 ? "epic" : "rare";
-
-        this.state.characters[cid] = {
-          id: cid,
-          name: `${surname} ${given}`,
-          surname,
-          courtesy,
-          gender: childGender,
-          role: childGender === "M" ? "war" : "scholar",
-          birthYear: this.state.year,
-          appearYear: this.state.year,
-          lifespan: this.randInt(64, 78),
-          appeared: true,
-          alive: true,
-          deathYear: null,
-          deathCause: null,
-          province: p.province,
-          cityId: p.cityId,
-          faction: this.state.playerFactionId || "player_retinue",
-          isPrisonerOf: null,
-          quality,
-          difficulty: 1,
-          visitCount: 0,
-          intimacy: 100,
-          war: this.clamp(avgStat("war"), 35, 92),
-          int: this.clamp(avgStat("int"), 35, 92),
-          pol: this.clamp(avgStat("pol"), 35, 92),
-          lead: this.clamp(avgStat("lead"), 35, 92),
-          cha: this.clamp(avgStat("cha"), 45, 95),
-          loyalty: 100,
-          health: 100,
-          wounded: false,
-          equipped: { weapon: null, horse: null, book: null },
-          skill: { ...(father?.skill || { name: "Long Phượng Kỳ Tài", desc: "Hậu duệ thế gia văn võ song toàn." }) },
-          bio: `${childGender === "M" ? "Công tử" : "Ái nữ"} của ${father?.name || "Chúa công"} và ${mother.name}, sinh năm ${this.state.year}.`,
-          courtTitle: childGender === "M" ? "Thế Tử" : "Quận Chúa",
-          fatherId: father?.id || null,
-          motherId: mother.id,
-          spouses: [],
-          consortRank: null,
-          children: [],
-          swornIds: [],
-          mentorId: null,
-          pregnantMonths: 0,
-          pregnantFatherId: null
-        };
-
-        if (father && !father.children.includes(cid)) father.children.push(cid);
-        if (!mother.children.includes(cid)) mother.children.push(cid);
-        mother.pregnantFatherId = null;
-
-        this.addChronicle(
-          "hero",
-          `👶 Lân nhi giáng thế! ${mother.name} hạ sinh ${childGender === "M" ? "quý tử" : "ái nữ"} đặt tên là ${surname} ${given}! Hãy chọn Thầy dạy trong trang Gia Tộc!`
-        );
+      if (ch.pregnantMonths <= 0) {
+        this.deliverChildForMother(ch);
       }
     }
   },

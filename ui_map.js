@@ -5,12 +5,13 @@ const MapRenderer = {
   ctx: null,
   miniCanvas: null,
   miniCtx: null,
-  camX: 1185,
-  camY: 740,
-  zoom: 0.62,
+  camX: 1960,
+  camY: 1180,
+  zoom: 0.56,
   viewMode: "faction", // faction | province | resource
   selectedCityId: "lac_duong",
   hoveredCityId: null,
+  quickMarch: null,
   isDragging: false,
   dragMoved: false,
   dragStartX: 0,
@@ -70,13 +71,60 @@ const MapRenderer = {
       this.hideTooltip();
     });
 
-    // Click chọn thành trên bản đồ
+    // Click chọn thành trên bản đồ (hoặc nhấn vào thành liền kề để Điều Quân / Đánh Nhanh khi đang bật Quick March)
     this.canvas.addEventListener("click", (e) => {
       if (this.dragMoved) return;
       const hit = this.hitTestCity(e.clientX, e.clientY);
       if (hit) {
+        if (this.quickMarch) {
+          if (hit.id === this.quickMarch.fromCityId) {
+            return;
+          }
+          if (this.quickMarch.targets && this.quickMarch.targets.has(hit.id)) {
+            this.executeQuickMarchTarget(hit.id);
+            return;
+          }
+          if (GameEngine.canManageCity(hit.id) && GameEngine.getTotalUnits(hit.units) > 200) {
+            SoundEngine.playClick();
+            this.enterQuickMarch(hit.id);
+            return;
+          }
+          GameUI.toast(
+            `${hit.name} không liền kề với ${GameEngine.getCity(this.quickMarch.fromCityId)?.name || "thành xuất phát"} — hãy nhấn vào các thành liền kề đang sáng vòng mục tiêu!`,
+            "crimson"
+          );
+          return;
+        }
         SoundEngine.playClick();
         this.selectCity(hit.id, false);
+      } else if (this.quickMarch) {
+        this.exitQuickMarch();
+      }
+    });
+
+    // Double-click vào thành trì của ta để mở chế độ Kéo Quân Đánh Nhanh / Di Chuyển Quân sang thành liền kề
+    this.canvas.addEventListener("dblclick", (e) => {
+      if (!GameEngine.state) return;
+      e.preventDefault();
+      const hit = this.hitTestCity(e.clientX, e.clientY);
+      if (!hit) return;
+
+      if (GameEngine.state.playerFactionId === "player_faction" && hit.owner === "player_faction") {
+        this.enterQuickMarch(hit.id);
+      } else if (GameEngine.state.playerFactionId === "player_faction") {
+        // Nếu double-click trực tiếp vào thành địch mà có thành phe ta liền kề đủ quân -> mở Quick March từ thành ta mạnh nhất kề bên!
+        const adjMine = hit.links
+          .map((nid) => GameEngine.getCity(nid))
+          .filter((c) => c && c.owner === "player_faction" && GameEngine.getTotalUnits(c.units) >= 400)
+          .sort((a, b) => GameEngine.getTotalUnits(b.units) - GameEngine.getTotalUnits(a.units));
+        if (adjMine.length > 0) {
+          this.enterQuickMarch(adjMine[0].id);
+          GameUI.toast(`⚡ Đã chọn quân từ ${adjMine[0].name} — nhấn vào ${hit.name} để xuất chinh ngay!`, "gold");
+        } else {
+          GameUI.toast("Hãy nhấp đúp (double-click) vào thành trì của phe ta có >= 400 quân để kéo quân sang các thành liền kề!", "crimson");
+        }
+      } else {
+        GameUI.toast("Khi đã dựng cờ nắm giữ thành trì, nhấp đúp vào thành của ngài để kéo quân đánh nhanh trên bản đồ!", "gold");
       }
     });
 
@@ -218,10 +266,12 @@ const MapRenderer = {
     const hit = this.hitTestCity(e.clientX, e.clientY);
     if (!hit) {
       this.hoveredCityId = null;
+      this.canvas.style.cursor = this.isDragging ? "grabbing" : "grab";
       this.hideTooltip();
       return;
     }
     this.hoveredCityId = hit.id;
+    this.canvas.style.cursor = "pointer";
     const tip = document.getElementById("map-tooltip");
     if (!tip) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -234,17 +284,266 @@ const MapRenderer = {
       4: hit.isPass ? "Quan Ải Hiểm Yếu (Cấp 4)" : "Huyện Thành (Cấp 4)"
     };
     const canSee = hit.owner === "player_faction" || hit.scoutedUntil >= GameEngine.getTurnIndex() || GameEngine.state.stage === "wanderer";
-    const troopsTxt = canSee ? GameEngine.getTotalUnits(hit.units).toLocaleString("vi-VN") : "??? (Cần Do thám)";
+    const troopsNum = GameEngine.getTotalUnits(hit.units);
+    const maxCap = GameEngine.getCityMaxGarrison ? GameEngine.getCityMaxGarrison(hit) : 50000;
+    const troopsTxt = canSee
+      ? `${GameEngine.fmtTroops(troopsNum)}${hit.owner === "player_faction" ? ` / ${GameEngine.formatVan(maxCap)}` : ""}`
+      : "??? (Cần Do thám)";
+
+    let marchHint = "";
+    if (this.quickMarch && this.quickMarch.targets?.has(hit.id)) {
+      const tInfo = this.quickMarch.targets.get(hit.id);
+      const sendCnt = this.quickMarch.deployCount || 0;
+      const foodCost = GameEngine.calculateMarchFoodCost(sendCnt, 1);
+      marchHint =
+        tInfo.type === "transfer"
+          ? `<div class="tip-march-tag jade">🚚 Nhấn để chuyển ${GameEngine.fmtTroops(sendCnt)} tới đây (-${GameEngine.fmtFood(foodCost)})</div>`
+          : `<div class="tip-march-tag crimson">⚔️ Nhấn để tiến đánh ngay với ${GameEngine.fmtTroops(sendCnt)} (-${GameEngine.fmtFood(foodCost)})</div>`;
+    } else if (!this.quickMarch && hit.owner === "player_faction" && GameEngine.state.playerFactionId === "player_faction") {
+      marchHint = `<div class="tip-march-sub">💡 Nhấp đúp (Double-click) để kéo quân nhanh</div>`;
+    }
 
     tip.innerHTML = `
-      <div style="font-weight:700;color:#fde047;font-size:13px">${hit.name} <span style="color:#a69882;font-weight:400">(${prov.name})</span></div>
-      <div style="color:#dfd3bd;font-size:11px;margin:2px 0">${tierNames[hit.tier]}</div>
+      <div style="font-weight:700;color:#fde047;font-size:13px">${hit.name} <span style="color:#bdb09c;font-weight:400">(${prov.name})</span></div>
+      <div style="color:#e4d8c3;font-size:11px;margin:2px 0">${tierNames[hit.tier]}</div>
       <div style="font-size:11.5px">Phe giữ: <strong style="color:${fac?.color || "#ccc"}">${fac?.name || "Tự trị"}</strong></div>
-      <div style="font-size:11.5px">Quân đồn trú: <strong>${troopsTxt}</strong> • Phòng thủ: <strong>${hit.defense}</strong></div>
+      <div style="font-size:11.5px">Đồn trú: <strong>${troopsTxt}</strong> • Thủ: <strong>${hit.defense}</strong></div>
+      ${marchHint}
     `;
     tip.classList.remove("hidden");
-    tip.style.left = `${Math.min(rect.width - 245, e.clientX - rect.left + 14)}px`;
+    tip.style.left = `${Math.min(rect.width - 265, e.clientX - rect.left + 14)}px`;
     tip.style.top = `${Math.max(48, e.clientY - rect.top - 16)}px`;
+  },
+
+  enterQuickMarch(cityId) {
+    const city = GameEngine.getCity(cityId);
+    if (!city || city.owner !== "player_faction") return;
+    const totalAvail = GameEngine.getTotalUnits(city.units);
+    if (totalAvail <= 200) {
+      GameUI.toast(`${city.name} chỉ có ${GameEngine.fmtTroops(totalAvail)} (cần trên 200 quân để điều động / xuất chinh)!`, "crimson");
+      return;
+    }
+
+    this.selectCity(cityId, false);
+    const generals = GameEngine.getPlayerGenerals()
+      .filter((g) => g.alive && !g.isPrisonerOf && GameEngine.getAge(g) >= 16 && !(g.wounded && g.health < 25))
+      .sort((a, b) => {
+        const aHere = a.cityId === cityId ? 25 : 0;
+        const bHere = b.cityId === cityId ? 25 : 0;
+        const ea = GameEngine.getEffectiveStats(a);
+        const eb = GameEngine.getEffectiveStats(b);
+        return eb.lead + eb.war + bHere - (ea.lead + ea.war + aHere);
+      });
+
+    const maxSend = Math.max(0, totalAvail - 200);
+    const defaultSend = Math.max(Math.min(200, maxSend), Math.min(maxSend, Math.round(totalAvail * 0.75)));
+
+    const targets = new Map();
+    for (const nid of city.links) {
+      const nb = GameEngine.getCity(nid);
+      if (!nb) continue;
+      targets.set(nid, {
+        id: nid,
+        city: nb,
+        type: nb.owner === "player_faction" ? "transfer" : "attack"
+      });
+    }
+
+    this.quickMarch = {
+      fromCityId: cityId,
+      commanderId: generals[0]?.id || GameEngine.state.playerId,
+      viceId: generals[1]?.id || "",
+      deployCount: defaultSend,
+      maxSend,
+      autoResolve: this.quickMarch?.autoResolve || false,
+      targets
+    };
+    SoundEngine.playWarDrum();
+    this.renderQuickMarchHUD();
+  },
+
+  exitQuickMarch() {
+    this.quickMarch = null;
+    const hud = document.getElementById("quick-march-hud");
+    if (hud) {
+      hud.classList.add("hidden");
+      hud.innerHTML = "";
+    }
+  },
+
+  buildProportionalDeployUnits(city, desiredTotal, allowNavy = true) {
+    const units = { infantry: 0, cavalry: 0, archer: 0, navy: 0, siege: 0 };
+    const poolKeys = Object.keys(UNIT_TYPES).filter((k) => (allowNavy || k !== "navy") && (city.units[k] || 0) > 0);
+    const poolAvail = poolKeys.reduce((s, k) => s + Math.floor(city.units[k] || 0), 0);
+    const totalAll = GameEngine.getTotalUnits(city.units);
+    const target = Math.max(0, Math.min(desiredTotal, poolAvail, Math.max(0, totalAll - 200)));
+    if (target <= 0 || poolAvail <= 0) return units;
+
+    let acc = 0;
+    for (let i = 0; i < poolKeys.length; i++) {
+      const k = poolKeys[i];
+      const avail = Math.floor(city.units[k] || 0);
+      const share = i === poolKeys.length - 1 ? target - acc : Math.min(avail, Math.floor((avail / poolAvail) * target));
+      units[k] = Math.max(0, Math.min(avail, share));
+      acc += units[k];
+    }
+    return units;
+  },
+
+  executeQuickMarchTarget(targetCityId) {
+    if (!this.quickMarch) return;
+    const qm = this.quickMarch;
+    const fromCity = GameEngine.getCity(qm.fromCityId);
+    const targetCity = GameEngine.getCity(targetCityId);
+    if (!fromCity || !targetCity) {
+      this.exitQuickMarch();
+      return;
+    }
+
+    if (targetCity.owner === "player_faction") {
+      // Di chuyển quân nhanh sang thành phe ta liền kề
+      const customUnits = this.buildProportionalDeployUnits(fromCity, qm.deployCount, !!targetCity.isNaval);
+      const r = GameEngine.transferCustomCityTroops(fromCity.id, targetCity.id, customUnits);
+      if (!r.ok) {
+        GameUI.toast(r.msg, "crimson");
+        return;
+      }
+      SoundEngine.playWarDrum();
+      GameUI.toast(r.msg, "jade");
+      this.exitQuickMarch();
+      this.selectCity(targetCity.id, false);
+      GameUI.refreshAll();
+    } else {
+      // Xuất chinh đánh nhanh thành địch liền kề
+      if (qm.deployCount < 200) {
+        GameUI.toast("Cần kéo đi tối thiểu 200 quân để xuất chinh công thành!", "crimson");
+        return;
+      }
+      const customUnits = this.buildProportionalDeployUnits(fromCity, qm.deployCount, true);
+      const r = GameEngine.startCampaignBattle(fromCity.id, targetCity.id, qm.commanderId, qm.viceId || null, customUnits);
+      if (!r.ok) {
+        GameUI.toast(r.msg, "crimson");
+        return;
+      }
+      SoundEngine.playWarDrum();
+      const useAuto = qm.autoResolve;
+      this.exitQuickMarch();
+      if (useAuto) {
+        const autoRes = GameEngine.autoResolveActiveBattle();
+        GameUI.toast(autoRes.msg, autoRes.playerWon ? "jade" : "crimson");
+        if (autoRes.playerWon) {
+          this.selectCity(targetCity.id, false);
+        }
+      }
+      GameUI.refreshAll();
+    }
+  },
+
+  renderQuickMarchHUD() {
+    const hud = document.getElementById("quick-march-hud");
+    if (!hud) return;
+    if (!this.quickMarch || !GameEngine.state) {
+      hud.classList.add("hidden");
+      return;
+    }
+    const qm = this.quickMarch;
+    const fromCity = GameEngine.getCity(qm.fromCityId);
+    if (!fromCity || fromCity.owner !== "player_faction") {
+      this.exitQuickMarch();
+      return;
+    }
+
+    const totalAvail = GameEngine.getTotalUnits(fromCity.units);
+    qm.maxSend = Math.max(0, totalAvail - 200);
+    qm.deployCount = Math.min(qm.deployCount, qm.maxSend);
+
+    const generals = GameEngine.getPlayerGenerals().filter((g) => g.alive && !g.isPrisonerOf && GameEngine.getAge(g) >= 16);
+    const targetChips = Array.from(qm.targets.values())
+      .map((t) => {
+        const isAtk = t.type === "attack";
+        const tTroops = GameEngine.getTotalUnits(t.city.units);
+        return `<button type="button" class="${isAtk ? "btn-imperial" : "btn-jade"} btn-xs" data-qm-target="${t.id}">
+          ${isAtk ? "⚔️ Đánh" : "🚚 Chuyển"} ${GameUI.esc(t.city.name)} (${GameEngine.formatVan(tTroops)})
+        </button>`;
+      })
+      .join("");
+
+    hud.innerHTML = `
+      <div class="qm-head">
+        <div class="qm-title">
+          <span class="qm-badge">⚡ ĐIỀU QUÂN NHANH</span>
+          <strong>Từ ${GameUI.esc(fromCity.name)}</strong>
+          <small>(Đồn trú: ${GameEngine.fmtTroops(totalAvail)} • Giữ lại: <span id="qm-lbl-keep">${GameEngine.fmtTroops(totalAvail - qm.deployCount)}</span>)</small>
+        </div>
+        <button type="button" class="btn-ink btn-xs" id="btn-qm-cancel">✕ Thoát (ESC)</button>
+      </div>
+      <div class="qm-controls">
+        <div class="qm-field">
+          <label>Chủ soái:</label>
+          <select id="qm-sel-cmd" class="ink-select">
+            ${generals
+              .map(
+                (g) =>
+                  `<option value="${g.id}" ${g.id === qm.commanderId ? "selected" : ""}>${GameUI.esc(g.name)} (Thống ${g.lead}/Võ ${g.war})</option>`
+              )
+              .join("")}
+          </select>
+        </div>
+        <div class="qm-field qm-troop-field">
+          <label>Quân kéo đi: <strong id="qm-lbl-send" style="color:#fde047">${GameEngine.fmtTroops(qm.deployCount)}</strong></label>
+          <div class="qm-slider-row">
+            <input type="range" id="qm-rng-troops" class="deploy-unit-range" min="0" max="${qm.maxSend}" step="50" value="${qm.deployCount}" />
+            <input type="number" id="qm-inp-troops" class="deploy-unit-num" min="0" max="${qm.maxSend}" step="50" value="${qm.deployCount}" />
+          </div>
+        </div>
+        <div class="qm-presets">
+          <button type="button" class="btn-ink btn-xs" data-qm-pct="0.5">50%</button>
+          <button type="button" class="btn-ink btn-xs" data-qm-pct="0.75">75%</button>
+          <button type="button" class="btn-gold btn-xs" data-qm-pct="1">Tối đa</button>
+          <label class="qm-auto-chk" title="Tự động đánh nhanh nhận kết quả ngay trên bản đồ mà không cần vào từng hiệp">
+            <input type="checkbox" id="qm-chk-auto" ${qm.autoResolve ? "checked" : ""} />
+            <span>⚡ Tốc chiến</span>
+          </label>
+        </div>
+      </div>
+      <div class="qm-targets-bar">
+        <span class="qm-hint">👉 Nhấn trực tiếp vào thành liền kề trên bản đồ hoặc chọn nhanh:</span>
+        <div class="qm-target-btns">${targetChips}</div>
+      </div>
+    `;
+    hud.classList.remove("hidden");
+
+    const syncCount = (val) => {
+      const v = Math.max(0, Math.min(qm.maxSend, Math.floor(Number(val) || 0)));
+      qm.deployCount = v;
+      const rng = hud.querySelector("#qm-rng-troops");
+      const inp = hud.querySelector("#qm-inp-troops");
+      const lblS = hud.querySelector("#qm-lbl-send");
+      const lblK = hud.querySelector("#qm-lbl-keep");
+      if (rng) rng.value = String(v);
+      if (inp) inp.value = String(v);
+      if (lblS) lblS.textContent = GameEngine.fmtTroops(v);
+      if (lblK) lblK.textContent = GameEngine.fmtTroops(Math.max(0, totalAvail - v));
+    };
+
+    hud.querySelector("#btn-qm-cancel")?.addEventListener("click", () => this.exitQuickMarch());
+    hud.querySelector("#qm-sel-cmd")?.addEventListener("change", (e) => {
+      qm.commanderId = e.target.value;
+    });
+    hud.querySelector("#qm-rng-troops")?.addEventListener("input", (e) => syncCount(e.target.value));
+    hud.querySelector("#qm-inp-troops")?.addEventListener("input", (e) => syncCount(e.target.value));
+    hud.querySelector("#qm-chk-auto")?.addEventListener("change", (e) => {
+      qm.autoResolve = e.target.checked;
+    });
+    hud.querySelectorAll("[data-qm-pct]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pct = Number(btn.dataset.qmPct) || 1;
+        syncCount(pct >= 1 ? qm.maxSend : Math.round(totalAvail * pct));
+      });
+    });
+    hud.querySelectorAll("[data-qm-target]").forEach((btn) => {
+      btn.addEventListener("click", () => this.executeQuickMarchTarget(btn.dataset.qmTarget));
+    });
   },
 
   hideTooltip() {
@@ -671,7 +970,7 @@ const MapRenderer = {
       }
     }
 
-    // 7B. Vẽ đường hành quân chiến sự & vòng lửa giao tranh (AI & Người chơi)
+    // 7B. Vẽ đường hành quân chiến sự & điều động tiếp viện (AI & Người chơi)
     const recents = GameEngine.state.recentBattles || [];
     for (const rb of recents) {
       const fromC = GameEngine.state.cities[rb.fromId];
@@ -679,35 +978,78 @@ const MapRenderer = {
       if (!fromC || !toC) continue;
       const mx = (fromC.x + toC.x) / 2;
       const my = (fromC.y + toC.y) / 2 - 16;
+      const isTransfer = !!rb.isTransfer;
 
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(fromC.x, fromC.y);
       ctx.quadraticCurveTo(mx, my, toC.x, toC.y);
-      ctx.strokeStyle = "rgba(220, 38, 38, 0.72)";
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = isTransfer ? "rgba(45, 212, 191, 0.78)" : "rgba(220, 38, 38, 0.72)";
+      ctx.lineWidth = 2.8;
       ctx.setLineDash([8, 6]);
       ctx.lineDashOffset = -this.animTick * 18;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Chấm lửa chuyển động dọc đường tiến quân
       const prog = (this.animTick * 0.45) % 1;
       const px = (1 - prog) * (1 - prog) * fromC.x + 2 * (1 - prog) * prog * mx + prog * prog * toC.x;
       const py = (1 - prog) * (1 - prog) * fromC.y + 2 * (1 - prog) * prog * my + prog * prog * toC.y;
-      ctx.fillStyle = "#fde047";
+      ctx.fillStyle = isTransfer ? "#5eead4" : "#fde047";
       ctx.beginPath();
       ctx.arc(px, py, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Vòng lửa giao tranh quanh thành bị đánh
-      const fireR = 20 + Math.sin(this.animTick * 4) * 4;
-      ctx.strokeStyle = "rgba(239, 68, 68, 0.78)";
+      const fireR = 22 + Math.sin(this.animTick * 4) * 4;
+      ctx.strokeStyle = isTransfer ? "rgba(94, 234, 212, 0.75)" : "rgba(239, 68, 68, 0.78)";
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(toC.x, toC.y, fireR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 7C. Vẽ Vòng Mục Tiêu Sáng Rực Khi Đang Ở Chế Độ Kéo Quân Đánh Nhanh (Quick March Mode)
+    if (this.quickMarch && GameEngine.state.cities[this.quickMarch.fromCityId]) {
+      const qFrom = GameEngine.state.cities[this.quickMarch.fromCityId];
+      // Vòng sáng thành xuất phát
+      ctx.save();
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -this.animTick * 10;
+      ctx.beginPath();
+      ctx.arc(qFrom.x, qFrom.y, 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      for (const tInfo of this.quickMarch.targets.values()) {
+        const nb = GameEngine.state.cities[tInfo.id];
+        if (!nb) continue;
+        const isAtk = tInfo.type === "attack";
+        const mx = (qFrom.x + nb.x) / 2;
+        const my = (qFrom.y + nb.y) / 2 - 14;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(qFrom.x, qFrom.y);
+        ctx.quadraticCurveTo(mx, my, nb.x, nb.y);
+        ctx.strokeStyle = isAtk ? "rgba(239, 68, 68, 0.88)" : "rgba(45, 212, 191, 0.88)";
+        ctx.lineWidth = 3.6;
+        ctx.setLineDash([10, 6]);
+        ctx.lineDashOffset = -this.animTick * 22;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const pulseR = 28 + Math.sin(this.animTick * 4.5) * 4;
+        ctx.strokeStyle = isAtk ? "#f87171" : "#5eead4";
+        ctx.fillStyle = isAtk ? "rgba(185, 28, 28, 0.18)" : "rgba(15, 118, 110, 0.18)";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(nb.x, nb.y, pulseR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 8A. Vẽ kiến trúc 144 Thành Trì & Quan Ải 3D Isometric (sắp xếp theo trục Y để có chiều sâu)
@@ -719,6 +1061,7 @@ const MapRenderer = {
     // 8B. Vẽ nhãn tên thành & quân số theo thứ tự ưu tiên + chống đè nhãn (Label Collision Avoidance)
     const labelPriority = (c) => {
       if (c.id === this.selectedCityId || c.id === this.hoveredCityId) return 0;
+      if (this.quickMarch && this.quickMarch.targets?.has(c.id)) return 0;
       if (GameEngine.state.playerLoc === c.id) return 1;
       if (c.tier === 1) return 2;
       if (c.owner === "player_faction") return 3;
@@ -732,18 +1075,44 @@ const MapRenderer = {
       this.drawCityLabel(ctx, c, placedLabelRects);
     }
 
+    // 8C. Nhãn chỉ dẫn nổi trực tiếp trên các thành liền kề khi bật Kéo Quân Đánh Nhanh
+    if (this.quickMarch) {
+      for (const tInfo of this.quickMarch.targets.values()) {
+        const nb = GameEngine.state.cities[tInfo.id];
+        if (!nb) continue;
+        const isAtk = tInfo.type === "attack";
+        const tagText = isAtk ? "⚔ ĐÁNH NGAY" : "🚚 CHUYỂN QUÂN";
+        ctx.save();
+        ctx.translate(nb.x, nb.y - 30);
+        ctx.font = "800 10.5px sans-serif";
+        ctx.textAlign = "center";
+        const w = ctx.measureText(tagText).width + 14;
+        ctx.fillStyle = isAtk ? "rgba(153, 27, 27, 0.95)" : "rgba(15, 118, 110, 0.95)";
+        ctx.strokeStyle = isAtk ? "#fde047" : "#99f6e4";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -14, w, 17, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fffbeb";
+        ctx.fillText(tagText, 0, -2);
+        ctx.restore();
+      }
+    }
+
     // 9. Mây thủy mặc trôi chậm ở rìa đại lục tạo chiều sâu điện ảnh
     ctx.save();
-    const drift = (this.animTick * 14) % 3400;
+    const mapW = MAP_CONFIG.width;
+    const drift = (this.animTick * 16) % mapW;
     const clouds = [
-      [420, 320, 170],
-      [2780, 390, 190],
-      [520, 1960, 180],
-      [2850, 1820, 210],
-      [1720, 240, 160]
+      [580, 440, 220],
+      [3920, 540, 240],
+      [720, 2740, 230],
+      [4020, 2540, 260],
+      [2420, 320, 210]
     ];
     for (const [cx, cy, cr] of clouds) {
-      const x = ((cx + drift) % 3500) - 100;
+      const x = ((cx + drift) % (mapW + 200)) - 120;
       const cg = ctx.createRadialGradient(x, cy, 10, x, cy, cr);
       cg.addColorStop(0, "rgba(245, 236, 218, 0.13)");
       cg.addColorStop(1, "rgba(245, 236, 218, 0)");

@@ -1424,32 +1424,32 @@ const GameEngine = {
   /* ---------------- QUẢN LÝ TÀI NGUYÊN CHUNG (CÁ NHÂN HOẶC QUỐC KHỐ) ---------------- */
   getActiveGold() {
     if (this.state.playerFactionId === "player_faction" && this.state.factions.player_faction) {
-      return Math.floor(this.state.factions.player_faction.gold);
+      return Math.floor(Number(this.state.factions.player_faction.gold) || 0);
     }
-    return Math.floor(this.state.resources.gold);
+    return Math.floor(Number(this.state.resources.gold) || 0);
   },
 
   spendGold(amount) {
     if (this.state.playerFactionId === "player_faction" && this.state.factions.player_faction) {
-      this.state.factions.player_faction.gold = Math.max(0, this.state.factions.player_faction.gold - amount);
+      this.state.factions.player_faction.gold = Math.max(0, (Number(this.state.factions.player_faction.gold) || 0) - amount);
     } else {
-      this.state.resources.gold = Math.max(0, this.state.resources.gold - amount);
+      this.state.resources.gold = Math.max(0, (Number(this.state.resources.gold) || 0) - amount);
     }
   },
 
   addGold(amount) {
     if (this.state.playerFactionId === "player_faction" && this.state.factions.player_faction) {
-      this.state.factions.player_faction.gold += amount;
+      this.state.factions.player_faction.gold = (Number(this.state.factions.player_faction.gold) || 0) + amount;
     } else {
-      this.state.resources.gold += amount;
+      this.state.resources.gold = (Number(this.state.resources.gold) || 0) + amount;
     }
   },
 
   getActiveFood() {
     if (this.state.playerFactionId === "player_faction" && this.state.factions.player_faction) {
-      return Math.floor(this.state.factions.player_faction.food);
+      return Math.floor(Number(this.state.factions.player_faction.food) || 0);
     }
-    return Math.floor(this.state.resources.food);
+    return Math.floor(Number(this.state.resources.food) || 0);
   },
 
   spendFood(amount) {

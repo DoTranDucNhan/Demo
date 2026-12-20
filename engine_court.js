@@ -660,6 +660,110 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `Đã bãi miễn chức "${old}" của ${ch.name} (-6 Trung thành).` };
   },
 
+  scoreMinisterForTitle(charObj, ct) {
+    if (!charObj || !ct) return 0;
+    const eff = this.getEffectiveStats(charObj);
+    const b = ct.bonus || {};
+    let score =
+      (b.pol || 0) * eff.pol * 0.14 +
+      (b.int || 0) * eff.int * 0.14 +
+      (b.lead || 0) * eff.lead * 0.14 +
+      (b.war || 0) * eff.war * 0.14 +
+      (b.cha || 0) * eff.cha * 0.12;
+    if (ct.category === "military") {
+      score += eff.lead * 1.35 + eff.war * 1.25;
+    } else if (ct.category === "civil") {
+      score += eff.pol * 1.35 + eff.int * 1.25 + eff.cha * 0.45;
+    } else {
+      // grand (Tam Công / Thừa tướng / Đại tướng quân)
+      const isMilGrand = (b.war || 0) + (b.lead || 0) > (b.pol || 0) + (b.int || 0);
+      score += isMilGrand ? eff.lead * 1.5 + eff.war * 1.35 + eff.int * 0.4 : eff.pol * 1.5 + eff.int * 1.4 + eff.cha * 0.6;
+    }
+    return score;
+  },
+
+  getRecommendedMinisterForTitle(titleId) {
+    const ct = COURT_TITLES.find((t) => t.id === titleId || t.name === titleId);
+    if (!ct || this.state.playerFactionId !== "player_faction") return null;
+    const curRank = STAGE_ORDER[this.state.stage] || 0;
+    if ((STAGE_ORDER[ct.minStage] || 1) > curRank) return null;
+
+    const p = this.getPlayer();
+    const candidates = this.getPlayerGenerals().filter(
+      (g) => g.alive && !g.isPrisonerOf && g.id !== p?.id && this.getAge(g) >= 16 && !g.courtTitle
+    );
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => this.scoreMinisterForTitle(b, ct) - this.scoreMinisterForTitle(a, ct));
+    return candidates[0];
+  },
+
+  autoAssignCourtTitles(mode = "reoptimize") {
+    if (this.state.playerFactionId !== "player_faction") {
+      return { ok: false, msg: "Cần lập thế lực Chư hầu độc lập để sắc phong quan chế Nội các." };
+    }
+    const p = this.getPlayer();
+    const ministers = this.getPlayerGenerals().filter(
+      (g) => g.alive && !g.isPrisonerOf && g.id !== p?.id && this.getAge(g) >= 16
+    );
+    if (ministers.length === 0) {
+      return { ok: false, msg: "Chưa có đại thần trưởng thành (>= 16 tuổi) dưới trướng để bổ nhiệm." };
+    }
+
+    const availTitles = [...this.getAvailableCourtTitles()].sort(
+      (a, b) => (STAGE_ORDER[b.minStage] || 1) - (STAGE_ORDER[a.minStage] || 1) || (b.salary || 0) - (a.salary || 0)
+    );
+
+    if (mode === "reoptimize") {
+      for (const m of ministers) {
+        if (m.courtTitle && COURT_TITLES.some((t) => t.name === m.courtTitle)) {
+          m.courtTitle = null;
+        }
+      }
+    }
+
+    const used = new Set(ministers.filter((m) => !!m.courtTitle).map((m) => m.id));
+    const appointed = [];
+
+    for (const ct of availTitles) {
+      const existingCount = ministers.filter((m) => m.courtTitle === ct.name).length;
+      const openSlots = Math.max(0, (ct.maxSlots || 1) - existingCount);
+      for (let s = 0; s < openSlots; s++) {
+        const pool = ministers.filter((m) => !used.has(m.id));
+        if (pool.length === 0) break;
+        pool.sort((a, b) => this.scoreMinisterForTitle(b, ct) - this.scoreMinisterForTitle(a, ct));
+        const best = pool[0];
+        best.courtTitle = ct.name;
+        best.loyalty = this.clamp(best.loyalty + 8, 0, 100);
+        used.add(best.id);
+        appointed.push(`${best.name} → ${ct.name}`);
+      }
+    }
+
+    if (appointed.length === 0) {
+      return { ok: false, msg: "Tất cả chức quan mở khóa đã đủ người hoặc không còn tướng khuyết chức." };
+    }
+
+    this.addChronicle(
+      "hero",
+      `📜 Đại phong bách quan: ${p.name} sắc phong ${appointed.length} đại thần vào Nội các (${appointed.slice(0, 3).join(", ")}${appointed.length > 3 ? "..." : ""})!`
+    );
+    return {
+      ok: true,
+      count: appointed.length,
+      msg: `⚡ Đã bổ nhiệm nhanh tối ưu ${appointed.length} chức quan Nội các (${appointed.slice(0, 3).join(" • ")}${appointed.length > 3 ? ` và ${appointed.length - 3} vị khác` : ""})!`
+    };
+  },
+
+  revokeAllCourtTitles() {
+    const p = this.getPlayer();
+    const holders = this.getPlayerGenerals().filter((g) => g.id !== p?.id && g.courtTitle && COURT_TITLES.some((t) => t.name === g.courtTitle));
+    if (holders.length === 0) return { ok: false, msg: "Hiện chưa có đại thần nào giữ chức quan Nội các." };
+    for (const h of holders) {
+      h.courtTitle = null;
+    }
+    return { ok: true, msg: `Đã thu hồi ấn tín của ${holders.length} quan viên để Chúa công sắp xếp lại Nội các.` };
+  },
+
   assignChildMentor(childId, mentorId) {
     const child = this.getChar(childId);
     const mentor = this.getChar(mentorId);

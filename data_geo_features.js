@@ -4,8 +4,8 @@
 const GEO_PROJECTION_CONFIG = {
   center: [108.5, 30.5],
   parallels: [22, 40],
-  scale: 4550,
-  translate: [1640, 1265]
+  scale: 6450,
+  translate: [2320, 1780]
 };
 
 function createThreeKingdomsProjection() {
@@ -20,8 +20,8 @@ function createThreeKingdomsProjection() {
   }
   // Fallback tuyến tính nếu chạy trong môi trường không có d3 (chỉ dùng cho Node check)
   return ([lng, lat]) => [
-    1150 + (lng - 108.5) * 62,
-    935 - (lat - 31.8) * 74
+    1630 + (lng - 108.5) * 88,
+    1320 - (lat - 31.8) * 105
   ];
 }
 
@@ -408,10 +408,11 @@ function initRealGeoCoordinates() {
     };
 
     // 2. Bộ giải tách chồng lấn thông minh (Force-Directed Relaxation có neo tọa độ thật & giữ trên đất liền)
-    const maxDriftFor = (tier) => (tier === 1 ? 16 : tier === 2 ? 44 : tier === 3 ? 68 : 82);
-    const springFor = (tier) => (tier === 1 ? 0.45 : tier === 2 ? 0.16 : 0.08);
+    const maxDriftFor = (tier) => (tier === 1 ? 34 : tier === 2 ? 78 : tier === 3 ? 116 : 138);
+    const springFor = (tier) => (tier === 1 ? 0.34 : tier === 2 ? 0.12 : 0.05);
 
-    for (let iter = 0; iter < 50; iter++) {
+    const TOTAL_ITERS = 86;
+    for (let iter = 0; iter < TOTAL_ITERS; iter++) {
       let movedAny = false;
       for (let i = 0; i < CITIES_DATA.length; i++) {
         for (let j = i + 1; j < CITIES_DATA.length; j++) {
@@ -420,27 +421,27 @@ function initRealGeoCoordinates() {
           let dx = b.x - a.x;
           let dy = b.y - a.y;
           let dist = Math.hypot(dx, dy);
-          // Khoảng cách tối thiểu giữa 2 thành để kiến trúc 3D và nhãn tên không đè lên nhau
+          // Khoảng cách tối thiểu rộng thoáng giữa 2 thành để kiến trúc 3D và nhãn tên không chen chúc
           const minSep =
             a.tier === 1 || b.tier === 1
-              ? 86
+              ? 128
               : a.tier === 2 || b.tier === 2
-                ? 76
+                ? 114
                 : a.tier === 3 || b.tier === 3
-                  ? 64
-                  : 56;
+                  ? 100
+                  : 90;
           if (dist < minSep) {
             if (dist < 0.01) {
               dx = ((i * 37 + j * 13) % 7) - 3 || 1;
               dy = ((i * 19 + j * 29) % 7) - 3 || 1;
               dist = Math.hypot(dx, dy);
             }
-            const overlap = (minSep - dist) * 0.52;
+            const overlap = (minSep - dist) * 0.58;
             const ux = dx / dist;
             const uy = dy / dist;
             // Thành cấp cao hơn (Kinh đô / Châu phủ) ít bị đẩy hơn thành cấp nhỏ
-            const wA = a.tier === 1 ? 0.12 : a.tier === 2 ? 0.35 : 0.5;
-            const wB = b.tier === 1 ? 0.12 : b.tier === 2 ? 0.35 : 0.5;
+            const wA = a.tier === 1 ? 0.14 : a.tier === 2 ? 0.35 : 0.52;
+            const wB = b.tier === 1 ? 0.14 : b.tier === 2 ? 0.35 : 0.52;
             const wSum = wA + wB || 1;
 
             const nAx = a.x - ux * overlap * (wA / wSum) * 2;
@@ -461,24 +462,35 @@ function initRealGeoCoordinates() {
         }
       }
 
-      // Lực lò xo kéo nhẹ về tọa độ địa lý thật & giới hạn độ lệch tối đa
+      // Lực lò xo kéo nhẹ về tọa độ địa lý thật (tắt dần ở 18 vòng cuối để không kéo ngược gây sát nhau) & giới hạn độ lệch tối đa
+      const springFade = iter < TOTAL_ITERS - 18 ? 1 : 0;
       for (const c of CITIES_DATA) {
         const anc = anchors.get(c.id);
         if (!anc) continue;
-        const sp = springFor(c.tier);
-        c.x += (anc[0] - c.x) * sp;
-        c.y += (anc[1] - c.y) * sp;
+        if (springFade > 0) {
+          const sp = springFor(c.tier) * springFade;
+          const pullX = c.x + (anc[0] - c.x) * sp;
+          const pullY = c.y + (anc[1] - c.y) * sp;
+          if (!canCheckLand || isOnLand(pullX, pullY)) {
+            c.x = pullX;
+            c.y = pullY;
+          }
+        }
 
         const ddx = c.x - anc[0];
         const ddy = c.y - anc[1];
         const drift = Math.hypot(ddx, ddy);
         const maxD = maxDriftFor(c.tier);
         if (drift > maxD) {
-          c.x = anc[0] + (ddx / drift) * maxD;
-          c.y = anc[1] + (ddy / drift) * maxD;
+          const cx = anc[0] + (ddx / drift) * maxD;
+          const cy = anc[1] + (ddy / drift) * maxD;
+          if (!canCheckLand || isOnLand(cx, cy)) {
+            c.x = cx;
+            c.y = cy;
+          }
         }
       }
-      if (!movedAny) break;
+      if (!movedAny && springFade === 0) break;
     }
 
     for (const c of CITIES_DATA) {

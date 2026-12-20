@@ -234,6 +234,9 @@ Object.assign(GameUI, {
       ${
         !b.finished
           ? `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+          <button type="button" id="btn-battle-autoresolve" class="btn-gold btn-sm">⚡ Tốc Chiến Tự Động Kết Thúc Trận</button>
+        </div>
         <div class="tactics-grid">
           <button type="button" class="tactic-btn" data-tactic="assault">
             <strong>⚔️ Tổng Tấn Công</strong>
@@ -281,6 +284,14 @@ Object.assign(GameUI, {
     `;
 
     modal.classList.remove("hidden");
+
+    body.querySelector("#btn-battle-autoresolve")?.addEventListener("click", () => {
+      SoundEngine.playWarDrum();
+      const res = GameEngine.autoResolveActiveBattle();
+      modal.classList.add("hidden");
+      this.toast(res.msg, res.playerWon ? "jade" : "crimson");
+      this.refreshAll();
+    });
 
     body.querySelectorAll("[data-tactic]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -696,6 +707,17 @@ Object.assign(GameUI, {
         if (r.ok) SoundEngine.playCoin();
         this.toast(r.msg, r.ok ? "gold" : "crimson");
         this.refreshAll();
+      } else if (act === "quick-march-city") {
+        const cid = actBtn.dataset.city;
+        if (this.currentTab !== "map") this.switchTab("map");
+        MapRenderer.centerOnCity(cid);
+        MapRenderer.enterQuickMarch(cid);
+      } else if (act === "quick-rally-city") {
+        const cid = actBtn.dataset.city;
+        const r = GameEngine.rallyRegionalTroops(cid, "2", 1000);
+        if (r.ok) SoundEngine.playWarDrum();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
       } else if (act === "attack-city-prompt") {
         const targetId = actBtn.dataset.city;
         const myCities = GameEngine.getPlayerCities();
@@ -822,6 +844,10 @@ Object.assign(GameUI, {
         if (searchDrop && !searchDrop.classList.contains("hidden")) {
           searchDrop.classList.add("hidden");
         }
+        if (MapRenderer.quickMarch) {
+          MapRenderer.exitQuickMarch();
+          e.preventDefault();
+        }
       } else if (
         e.key === "/" &&
         this.currentTab === "map" &&
@@ -858,9 +884,10 @@ Object.assign(GameUI, {
       MapRenderer.updateZoomLabel();
     });
     document.getElementById("btn-zoom-reset").addEventListener("click", () => {
-      MapRenderer.camX = 1220;
-      MapRenderer.camY = 860;
-      MapRenderer.zoom = 0.56;
+      const centerCity = GameEngine.state?.cities?.hua_xuong || GameEngine.state?.cities?.lac_duong;
+      MapRenderer.camX = centerCity ? centerCity.x : Math.round(MAP_CONFIG.width * 0.44);
+      MapRenderer.camY = centerCity ? centerCity.y + 80 : Math.round(MAP_CONFIG.height * 0.44);
+      MapRenderer.zoom = 0.40;
       MapRenderer.updateZoomLabel();
     });
 

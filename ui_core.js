@@ -20,6 +20,12 @@ const GameUI = {
   toast(msg, tone = "gold") {
     const box = document.getElementById("toast-container");
     if (!box) return;
+    const active = box.querySelectorAll(".toast-msg:not(.leaving)");
+    if (active.length >= 3) {
+      const oldest = active[0];
+      oldest.classList.add("leaving");
+      setTimeout(() => oldest.remove(), 180);
+    }
     const el = document.createElement("div");
     el.className = `toast-msg ${tone}`;
     el.textContent = msg;
@@ -27,7 +33,7 @@ const GameUI = {
     setTimeout(() => {
       el.classList.add("leaving");
       setTimeout(() => el.remove(), 220);
-    }, 3400);
+    }, 3200);
   },
 
   qualityLabel(q) {
@@ -216,7 +222,7 @@ const GameUI = {
     const sum = GameEngine.getEconomySummary();
     let capTroops = 0;
     for (const c of GameEngine.getPlayerCities()) {
-      capTroops += 3500 + (4 - c.tier) * 2500 + (c.buildings.barracks || 1) * 1800;
+      capTroops += GameEngine.getCityMaxGarrison ? GameEngine.getCityMaxGarrison(c) : 50000;
     }
     return { netGold: sum.netGold, netFood: sum.netFood, capTroops };
   },
@@ -292,9 +298,10 @@ const GameUI = {
     const progEl = document.getElementById("hud-imperial-progress");
     if (progEl) {
       if (st.stage === "emperor") {
-        progEl.textContent = `Hoàng Đế ${st.factions.player_faction.name} (Thống nhất: ${myCities.length}/${totalCitiesCount} Thành • ${myProvs.length}/13 Châu)`;
+        progEl.textContent = `Hoàng Đế ${st.factions.player_faction?.name || "Hoàng Triều"} (Thống nhất: ${myCities.length}/${totalCitiesCount} Thành • ${myProvs.length}/13 Châu)`;
       } else if (st.stage === "king") {
-        progEl.textContent = `Tước vị: ${st.factions.player_faction.imperialTitle} (Xưng Đế: ${myCities.length}/${Math.ceil(totalCitiesCount * 0.6)} Thành • ${myProvs.length}/13 Châu)`;
+        const kTitle = st.factions.player_faction?.imperialTitle || st.factions.player_faction?.kingTitle || p.courtTitle || "Quốc Vương";
+        progEl.textContent = `Tước vị: ${kTitle} (Xưng Đế: ${myCities.length}/${Math.ceil(totalCitiesCount * 0.6)} Thành • ${myProvs.length}/13 Châu)`;
       } else if (isLord) {
         progEl.textContent = `Tước vị: Chư Hầu — ${p.courtTitle || "Thái Thú"} (Xưng Vương: ${myProvs.length}/3 Châu • ${myCities.length}/22 Thành)`;
       } else if (st.stage === "vassal") {
@@ -423,11 +430,21 @@ const GameUI = {
     const totalTroops = GameEngine.getTotalUnits(city.units);
     const isHere = GameEngine.state.playerLoc === city.id;
 
+    const maxGarrison = GameEngine.getCityMaxGarrison ? GameEngine.getCityMaxGarrison(city) : 50000;
+
     let actionBtns = "";
     if (isMine) {
       actionBtns = `
-        <button type="button" class="btn-wood-plaque" data-act="goto-gov" data-city="${city.id}">Nâng cấp</button>
+        <button type="button" class="btn-wood-plaque" data-act="goto-gov" data-city="${city.id}">Nội chính</button>
         <button type="button" class="btn-wood-plaque" data-act="goto-mil" data-city="${city.id}">Tuyển binh</button>
+        ${
+          GameEngine.state.playerFactionId === "player_faction"
+            ? `
+          <button type="button" class="btn-imperial btn-xs" data-act="quick-march-city" data-city="${city.id}" title="Hoặc nhấp đúp (Double-click) trực tiếp vào thành trên bản đồ">⚡ Kéo quân</button>
+          <button type="button" class="btn-jade btn-xs" data-act="quick-rally-city" data-city="${city.id}" title="Gom binh các thành lân cận (2 chặng, để lại 1.000 quân/thành)">📯 Gom binh</button>
+        `
+            : ""
+        }
         <button type="button" class="btn-gold btn-xs" style="flex:1 1 100%" data-act="quick-upgrade-city" data-city="${city.id}">⚡ Nâng Nhanh +1 Cả 6 Công Trình</button>
       `;
     } else if (GameEngine.state.stage === "wanderer" || GameEngine.state.stage === "vassal") {
@@ -485,7 +502,11 @@ const GameUI = {
           </div>
           <div class="r-kv">
             <span>Đồn trú:</span>
-            <strong>${canSee ? `${GameEngine.fmtTroops(totalTroops)} (Thủ ${city.defense})` : "??? (Cần Do thám)"}</strong>
+            <strong>${
+              canSee
+                ? `${GameEngine.fmtTroops(totalTroops)}${isMine ? ` / ${GameEngine.formatVan(maxGarrison)}` : ""} <small style="color:var(--text-muted)">(Thủ ${city.defense})</small>`
+                : "??? (Cần Do thám)"
+            }</strong>
           </div>
           <div class="r-kv r-kv-buildings">
             <span>Công trình:</span>
@@ -566,6 +587,7 @@ const GameUI = {
       mapView.classList.remove("hidden");
       MapRenderer.resize();
     } else {
+      if (MapRenderer.quickMarch) MapRenderer.exitQuickMarch();
       mapView.classList.add("hidden");
       subContainer.classList.remove("hidden");
       this.renderSubpage(tabId);
@@ -578,12 +600,12 @@ const GameUI = {
     if (!bodyEl) return;
 
     const titles = {
-      family: "👑 Bản Thân, Bảo Vật, Hậu Cung & Gia Tộc Kế Thừa",
+      family: "👑 Gia Tộc, Kết Hôn, Hậu Cung & Bồi Dưỡng Kế Thừa",
       governance: "⚖️ Nội Chính Châu Quận & Ủy Nhiệm Thái Thú",
       recruit: "🎎 Chiêu Mộ Danh Tướng Lịch Sử (189 – 245+)",
-      military: "⚔️ Quân Sự, 5 Binh Chủng & Đường Tiếp Tế Hành Quân",
+      military: "⚔️ Quân Sự, Đại Doanh 10 Vạn Quân & Gom Binh Khu Vực",
       diplomacy: "🤝 Ngoại Giao Chư Hầu & Mật Thám Tế Tác",
-      court: "🐉 Triều Chính, Phong Tước & Đại Điển Xưng Vương / Hoàng Đế",
+      court: "🐉 Triều Chính, Bổ Nhiệm Nhanh Nội Các & Đại Điển Đế Vương",
       tech: "🛠 Viện Quốc Sách & Cây Khoa Kỹ Đại Chiến Lược"
     };
     titleEl.textContent = titles[tabId] || "Điều Hành Thiên Hạ";
@@ -597,7 +619,7 @@ const GameUI = {
     else if (tabId === "tech") this.renderTechPage(bodyEl);
   },
 
-  /* ---------------- SUBPAGE 1: BẢN THÂN & GIA TỘC ---------------- */
+  /* ---------------- SUBPAGE 1: BẢN THÂN, KẾT HÔN, SINH CON & GIA TỐC GIA TỘC ---------------- */
   renderFamilyPage(container) {
     const st = GameEngine.state;
     const p = GameEngine.getPlayer();
@@ -606,20 +628,31 @@ const GameUI = {
     const children = (p.children || []).map((id) => GameEngine.getChar(id)).filter(Boolean);
     const sworn = (p.swornIds || []).map((id) => GameEngine.getChar(id)).filter(Boolean);
     const mentors = GameEngine.getPlayerGenerals().filter((g) => GameEngine.getAge(g) >= 20);
+    const maxSpouses = GameEngine.getMaxSpouseLimit ? GameEngine.getMaxSpouseLimit() : 2;
+    const candidates = GameEngine.getMarriageCandidates ? GameEngine.getMarriageCandidates().slice(0, 6) : [];
 
     const invCounts = {};
     for (const tid of st.resources.inventory) invCounts[tid] = (invCounts[tid] || 0) + 1;
 
     container.innerHTML = `
-      <div class="cards-grid" style="margin-bottom:16px">
+      <!-- Thanh Tổng Quan Gia Tộc -->
+      <div class="section-kpi-strip">
+        <div class="kpi-item"><span>Thế Hệ Gia Tộc</span><strong>Đời thứ ${st.generation}</strong></div>
+        <div class="kpi-item"><span>Phối Ngẫu Hậu Cung</span><strong>${spouses.length} / ${maxSpouses} vị</strong></div>
+        <div class="kpi-item"><span>Con Cái Nối Dõi</span><strong>${children.length} người</strong></div>
+        <div class="kpi-item"><span>Huynh Đệ Kết Nghĩa</span><strong>${sworn.length} / 3 vị</strong></div>
+        <div class="kpi-item"><span>Kho Bảo Vật Gia Truyền</span><strong>${st.resources.inventory.length} món</strong></div>
+      </div>
+
+      <div class="cards-grid" style="margin-bottom:18px">
         <div class="ink-card">
           <div class="char-card-head">
             ${this.renderAvatarBox(p, "lg")}
             <div class="char-card-info">
               <div class="char-card-name" data-char-id="${p.id}">${this.esc(p.name)} • Tự ${this.esc(p.courtesy)}</div>
               <div style="color:var(--accent-emperor);font-size:12.5px;font-weight:700">${this.esc(p.courtTitle)} • Đời thứ ${st.generation}</div>
-              <div style="font-size:12px;color:var(--text-muted)">Tuổi: ${GameEngine.getAge(p)} (Thọ mệnh ước tính ~${eff.lifespan}) • ${this.healthLabel(p).text}</div>
-              <div style="margin-top:6px">
+              <div style="font-size:12px;color:var(--text-muted)">Tuổi: ${GameEngine.getAge(p)} (Thọ mệnh ~${eff.lifespan}) • ${this.healthLabel(p).text}</div>
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
                 <button type="button" class="btn-gold btn-xs" data-char-id="${p.id}">📜 Mở Hồ Sơ & Trang Bị</button>
                 ${GameEngine.getAge(p) >= 50 && (children.length > 0 || sworn.length > 0) ? `<button type="button" class="btn-ink btn-xs" id="btn-manual-abdicate">🕯️ Thoái Vị Nhường Ngôi</button>` : ""}
               </div>
@@ -634,17 +667,17 @@ const GameUI = {
             <div><span>Uy danh</span><strong>${st.resources.prestige}</strong></div>
           </div>
           <div style="font-size:12px;color:var(--text-muted)">
-            Huynh đệ kết nghĩa (${sworn.length}/3): ${sworn.length ? sworn.map((s) => `<span class="kin-link" data-char-id="${s.id}">${this.esc(s.name)}</span>`).join("") : "Chưa kết nghĩa (Mời rượu ở Tửu quán/Chiêu mộ đạt Thân mật >= 75)"}
+            Huynh đệ kết nghĩa (${sworn.length}/3): ${sworn.length ? sworn.map((s) => `<span class="kin-link" data-char-id="${s.id}">${this.esc(s.name)}</span>`).join("") : "Chưa kết nghĩa (Mời rượu đạt Thân mật >= 75)"}
           </div>
         </div>
 
         <div class="ink-card">
           <h4>💎 Kho Bảo Vật, Chiến Mã & Linh Dược (${st.resources.inventory.length})</h4>
-          <div style="font-size:11.5px;color:var(--text-muted)">Mở Hồ Sơ của bất kỳ tướng nào dưới trướng để ban thưởng Vũ khí / Chiến mã / Binh thư hoặc dùng Linh chi kéo dài thọ mệnh.</div>
+          <div style="font-size:12px;color:var(--text-muted)">Mở Hồ Sơ của bất kỳ tướng hay con cái nào để ban thưởng Vũ khí / Chiến mã / Binh thư hoặc dùng Linh chi kéo dài thọ mệnh.</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:145px;overflow-y:auto">
             ${
               Object.keys(invCounts).length === 0
-                ? `<span style="color:var(--text-dim);font-size:12px">Kho đang trống. Có thể mua từ Thương nhân Tây Vực (mục Triều Chính) hoặc bắt/chém tướng địch đoạt bảo vật!</span>`
+                ? `<span style="color:var(--text-dim);font-size:12px">Kho đang trống. Có thể mua từ Thương đoàn Tây Vực (mục Triều Chính) hoặc bắt/chém tướng địch đoạt bảo vật!</span>`
                 : Object.entries(invCounts)
                     .map(([tid, cnt]) => {
                       const m = GameEngine.getTreasureMeta(tid);
@@ -656,39 +689,139 @@ const GameUI = {
         </div>
       </div>
 
-      <h3 class="panel-heading" style="margin-bottom:10px"><span>壹</span> Thê Thiếp & Hậu Cung (${spouses.length})</h3>
-      <div class="cards-grid" style="margin-bottom:18px">
+      <!-- MỤC 1: THÊ THIẾP, DƯỠNG THAI & GIA TỐC SINH CON -->
+      <div class="section-header-bar">
+        <h3 class="panel-heading"><span>壹</span> Thê Thiếp, Hậu Cung &amp; Gia Tốc Sinh Con (${spouses.length}/${maxSpouses})</h3>
+        <span class="section-sub-hint">Xưng Vương mở 4 thê thiếp • Xưng Đế mở Lục Cung (6 vị)</span>
+      </div>
+      <div class="cards-grid" style="margin-bottom:20px">
         ${
           spouses.length === 0
-            ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Ngài chưa lập gia thất. Hãy vào mục <strong>Chiêu Mộ</strong> tìm các danh nữ Tam Quốc (Điêu Thuyền, Đại Kiều, Tiểu Kiều, Chân Lạc, Tôn Thượng Hương, Hoàng Nguyệt Anh...) mời rượu tặng quà đạt Thân mật >= 70 rồi Cầu Hôn, hoặc dùng <strong>Ngoại Giao -> Thông Gia</strong>!</p></div>`
+            ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Ngài chưa lập gia thất. Hãy chọn giai nhân/tuấn kiệt ngay tại <strong>Lễ Đài Cầu Thân &amp; Gia Tốc Đại Hôn</strong> bên dưới hoặc bấm <strong>Mở Yến Tiệc Tuyển Tú</strong> để kết lương duyên!</p></div>`
             : spouses
-                .map(
-                  (sp) => `
+                .map((sp, idx) => {
+                  const mother = p.gender === "F" ? p : sp;
+                  const pregLeft = mother.pregnantMonths || 0;
+                  const pregDone = pregLeft > 0 ? Math.max(1, 9 - pregLeft) : 0;
+                  const pregPct = pregLeft > 0 ? Math.round((pregDone / 9) * 100) : 0;
+                  const spKids = children.filter((k) => k.motherId === sp.id || k.fatherId === sp.id).length;
+                  return `
             <div class="ink-card">
               <div class="char-card-head">
                 ${this.renderAvatarBox(sp, "md")}
                 <div class="char-card-info">
-                  <div class="char-card-name" data-char-id="${sp.id}">${this.esc(sp.name)} (${this.esc(sp.courtesy)})</div>
-                  <div style="font-size:12px;color:var(--accent-emperor)">${this.esc(sp.consortRank || "Phối Ngẫu")} • ${GameEngine.getAge(sp)} tuổi</div>
-                  <div style="font-size:11.5px;color:#5eead4">${sp.pregnantMonths > 0 ? `🤰 Đang mang thai (${sp.pregnantMonths} tháng nữa sinh)` : p.pregnantMonths > 0 && p.gender === "F" ? `🤰 Chủ công đang mang thai (${p.pregnantMonths} tháng)` : "Sức khỏe tốt"}</div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span class="char-card-name" data-char-id="${sp.id}">${this.esc(sp.name)} (${this.esc(sp.courtesy)})</span>
+                    <span class="origin-badge ${idx === 0 ? "gold" : "jade"}">${this.esc(sp.consortRank || "Phối Ngẫu")}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:2px">
+                    ${GameEngine.getAge(sp)} tuổi • Đã sinh: <strong>${spKids}</strong> con • Trí ${sp.int} / Chính ${sp.pol} / Mị ${sp.cha}
+                  </div>
                 </div>
               </div>
-              <div class="card-footer-btns">
-                <button type="button" class="btn-jade btn-sm" data-spouse-visit="${sp.id}">🌸 Thăm Hỏi Bầu Bạn (Sinh con)</button>
-                <button type="button" class="btn-ink btn-sm" data-char-id="${sp.id}">Hồ Sơ</button>
-              </div>
+
+              ${
+                pregLeft > 0
+                  ? `
+                <div class="pregnancy-progress-box">
+                  <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+                    <strong style="color:#99f6e4">🤰 Đang mang thai tháng thứ ${pregDone}/9</strong>
+                    <span style="color:#fde68a">Còn ${pregLeft} tháng lâm bồn</span>
+                  </div>
+                  <div class="garrison-bar-track"><div class="garrison-bar-fill jade" style="width:${pregPct}%"></div></div>
+                </div>
+                <div class="card-footer-btns">
+                  <button type="button" class="btn-jade btn-xs" data-preg-care="${sp.id}">🍵 An Thai Dược (-3 tháng, -120V)</button>
+                  <button type="button" class="btn-gold btn-xs" data-preg-instant="${sp.id}">⚡ Gia Tốc Lâm Bồn (-240V)</button>
+                  <button type="button" class="btn-ink btn-xs" data-char-id="${sp.id}">Hồ Sơ</button>
+                </div>
+              `
+                  : `
+                <div style="font-size:11.5px;color:var(--text-muted)">
+                  Nội trợ gia phong: Sức khỏe ${sp.health}% • Sẵn sàng cầu tự nối dõi tông đường.
+                </div>
+                <div class="card-footer-btns">
+                  <button type="button" class="btn-jade btn-xs" data-spouse-visit="${sp.id}">🌸 Bầu Bạn</button>
+                  <button type="button" class="btn-gold btn-xs" data-spouse-pray="${sp.id}" title="Đảm bảo 100% thụ thai ngay và +6 tư chất tiên thiên cho con">🕯️ Cầu Tự 100% (-180V)</button>
+                  ${idx > 0 ? `<button type="button" class="btn-ink btn-xs" data-spouse-primary="${sp.id}">👑 Lập Chính Thất</button>` : ""}
+                  <button type="button" class="btn-ink btn-xs" data-char-id="${sp.id}">Hồ Sơ</button>
+                </div>
+              `
+              }
             </div>
-          `
-                )
+          `;
+                })
                 .join("")
         }
       </div>
 
-      <h3 class="panel-heading" style="margin-bottom:10px"><span>貳</span> Con Cái Nối Dõi, Chọn Thầy Dạy & Lập Người Kế Thừa (${children.length})</h3>
+      <!-- MỤC 2: LỄ ĐÀI CẦU THÂN, KẾT HÔN NHANH & TUYỂN TÚ GIA TỘC -->
+      <div class="section-header-bar">
+        <h3 class="panel-heading"><span>貳</span> Lễ Đài Cầu Thân &amp; Gia Tốc Đại Hôn (${candidates.length} ứng viên tiêu biểu)</h3>
+        <button type="button" class="btn-gold btn-xs" id="btn-hold-matchmaking" ${spouses.length >= maxSpouses ? "disabled" : ""}>
+          🎐 Mở Yến Tiệc Tuyển Tú / Kén Duyên (-220V)
+        </button>
+      </div>
+      <div class="cards-grid" style="margin-bottom:20px">
+        ${
+          spouses.length >= maxSpouses
+            ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Hậu cung đã đủ ${spouses.length}/${maxSpouses} vị phối ngẫu theo lễ chế hiện tại. Khi tiến vị <strong>Xưng Vương</strong> hoặc <strong>Xưng Hoàng Đế</strong> sẽ mở rộng thêm hạn ngạch sắc lập phi tần!</p></div>`
+            : candidates.length === 0
+              ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Hiện chưa có giai nhân/tuấn kiệt độc thân nào xuất thế ở tại dã. Hãy nhấn <strong>🎐 Mở Yến Tiệc Tuyển Tú (-220V)</strong> ở góc phải để tìm kiếm lương duyên danh môn!</p></div>`
+              : candidates
+                  .map((c) => {
+                    const isOurs = c.faction === "player_faction" || c.faction === "player_retinue";
+                    const inti = c.intimacy || 15;
+                    const canDirectMarry = isOurs || inti >= 70;
+                    const fastCost = canDirectMarry ? 150 : 300;
+                    return `
+              <div class="ink-card">
+                <div class="char-card-head">
+                  ${this.renderAvatarBox(c, "md")}
+                  <div class="char-card-info">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <span class="char-card-name" data-char-id="${c.id}">${this.esc(c.name)} (${this.esc(c.courtesy)})</span>
+                      <span class="quality-tag ${c.quality}">${this.qualityLabel(c.quality)}</span>
+                    </div>
+                    <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
+                      ${GameEngine.getAge(c)} tuổi • ${isOurs ? `<span style="color:#86efac">Thuộc phe ta</span>` : `Tại dã (${GameEngine.getProvinceMeta(c.province).name})`}
+                    </div>
+                    <div style="font-size:11.5px;color:var(--text-warm)">
+                      Võ ${c.war} • Trí ${c.int} • Chính ${c.pol} • Mị ${c.cha} • Thân mật: <strong style="color:${inti >= 70 ? "#86efac" : "#fde047"}">${inti}/100</strong>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-footer-btns">
+                  ${
+                    canDirectMarry
+                      ? `<button type="button" class="btn-imperial btn-xs" data-fast-marry="${c.id}">💒 Thành Hôn Ngay (-150V)</button>`
+                      : `
+                        <button type="button" class="btn-jade btn-xs" data-court-gift="${c.id}">🎁 Tặng Lễ (+22, -120V)</button>
+                        <button type="button" class="btn-gold btn-xs" data-fast-marry="${c.id}">⚡ Gia Tốc Đại Hôn (-${fastCost}V)</button>
+                      `
+                  }
+                  <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
+                </div>
+              </div>
+            `;
+                  })
+                  .join("")
+        }
+      </div>
+
+      <!-- MỤC 3: CON CÁI NỐI DÕI, ĐẶC HUẤN & GIA TỐC TRƯỞNG THÀNH -->
+      <div class="section-header-bar">
+        <h3 class="panel-heading"><span>參</span> Hậu Duệ Nối Dõi, Đặc Huấn &amp; Gia Tốc Trưởng Thành (${children.length})</h3>
+        ${
+          children.some((c) => GameEngine.getAge(c) < 16)
+            ? `<button type="button" class="btn-gold btn-xs" id="btn-auto-mentors">⚡ Tự Chọn Danh Sư Tối Ưu</button>`
+            : ""
+        }
+      </div>
       <div class="cards-grid">
         ${
           children.length === 0
-            ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Chưa có con nối dõi. Sau khi kết hôn, hãy bấm "Thăm Hỏi Bầu Bạn" cùng phối ngẫu để sớm sinh quý tử/ái nữ kế thừa đại nghiệp!</p></div>`
+            ? `<div class="ink-card"><p style="margin:0;color:var(--text-muted)">Chưa có con nối dõi. Sau khi kết hôn, hãy dùng <strong>🕯️ Cầu Tự 100%</strong> và <strong>⚡ Gia Tốc Lâm Bồn</strong> ở mục Thê Thiếp phía trên để sớm có quý tử/ái nữ kế thừa đại nghiệp!</p></div>`
             : children
                 .map((ch) => {
                   const age = GameEngine.getAge(ch);
@@ -698,16 +831,19 @@ const GameUI = {
                   <div class="char-card-head">
                     ${this.renderAvatarBox(ch, "md")}
                     <div class="char-card-info">
-                      <div class="char-card-name" data-char-id="${ch.id}">${this.esc(ch.name)} ${isHeir ? "👑" : ""}</div>
-                      <div style="font-size:12px;color:var(--border-gold)">${age} tuổi (${age < 16 ? "Đang thụ giáo" : "Đã trưởng thành"}) • ${isHeir ? "Thái Tử / Người Kế Vị" : this.esc(ch.courtTitle || "Công tử/Quận chúa")}</div>
-                      <div style="font-size:11px;color:var(--text-muted)">Võ ${ch.war} • Trí ${ch.int} • Chính ${ch.pol} • Thống ${ch.lead} • Mị ${ch.cha}</div>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <span class="char-card-name" data-char-id="${ch.id}">${this.esc(ch.name)} ${isHeir ? "👑" : ""}</span>
+                        <span class="quality-tag ${ch.quality || "epic"}">${this.qualityLabel(ch.quality || "epic")}</span>
+                      </div>
+                      <div style="font-size:12px;color:var(--border-gold-bright)">${age} tuổi (${age < 16 ? "Đang thụ giáo" : "Đã trưởng thành xuất sĩ"}) • ${isHeir ? "Thái Tử / Người Kế Vị" : this.esc(ch.courtTitle || "Công tử/Quận chúa")}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted)">Võ ${ch.war} • Trí ${ch.int} • Chính ${ch.pol} • Thống ${ch.lead} • Mị ${ch.cha}</div>
                     </div>
                   </div>
                   ${
                     age < 16
                       ? `
                     <div class="form-group">
-                      <label>Chọn Thầy Dạy Kèm (Tăng chỉ số mỗi Tết):</label>
+                      <label>Thầy Dạy Kèm (Tăng chỉ số mỗi Tết &amp; truyền kỹ năng năm 14 tuổi):</label>
                       <select class="ink-select sel-child-mentor" data-child="${ch.id}">
                         <option value="">-- Chọn danh tướng / mưu sĩ dạy học --</option>
                         ${mentors.map((m) => `<option value="${m.id}" ${ch.mentorId === m.id ? "selected" : ""}>${this.esc(m.name)} (Võ ${m.war}/Trí ${m.int}/Chính ${m.pol})</option>`).join("")}
@@ -717,8 +853,11 @@ const GameUI = {
                       : ""
                   }
                   <div class="card-footer-btns">
-                    ${!isHeir ? `<button type="button" class="btn-gold btn-sm" data-set-heir="${ch.id}">👑 Lập Làm Người Kế Vị</button>` : `<span class="origin-badge gold">Đích Thống Kế Thừa</span>`}
-                    <button type="button" class="btn-ink btn-sm" data-char-id="${ch.id}">Xem Hồ Sơ</button>
+                    <button type="button" class="btn-jade btn-xs" data-child-train="${ch.id}" data-focus="war" title="Tăng +3 Võ lực, +3 Thống soái, +1 Mị lực">⚔️ Rèn Võ (-100V)</button>
+                    <button type="button" class="btn-jade btn-xs" data-child-train="${ch.id}" data-focus="scholar" title="Tăng +3 Trí tuệ, +3 Chính trị, +1 Mị lực">📜 Dạy Văn (-100V)</button>
+                    ${age < 16 ? `<button type="button" class="btn-gold btn-xs" data-child-grow="${ch.id}" title="Du học lịch luyện tăng +4 tuổi kinh nghiệm & +3 toàn bộ chỉ số">🎓 Gia Tốc Trưởng Thành (-220V)</button>` : ""}
+                    ${!isHeir ? `<button type="button" class="btn-gold btn-xs" data-set-heir="${ch.id}">👑 Lập Kế Vị</button>` : `<span class="origin-badge gold">Đích Thống Kế Thừa</span>`}
+                    <button type="button" class="btn-ink btn-xs" data-char-id="${ch.id}">Hồ Sơ</button>
                   </div>
                 </div>
               `;
@@ -733,6 +872,92 @@ const GameUI = {
         const res = GameEngine.interactWithChar(btn.dataset.spouseVisit, "spend_time_spouse");
         SoundEngine.playCourtBell();
         this.toast(res.msg, res.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-spouse-pray]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.prayForHeir(btn.dataset.spousePray);
+        if (res.ok) SoundEngine.playCourtBell();
+        this.toast(res.msg, res.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-preg-care]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.acceleratePregnancy(btn.dataset.pregCare, false);
+        if (res.ok) SoundEngine.playCoin();
+        this.toast(res.msg, res.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-preg-instant]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.acceleratePregnancy(btn.dataset.pregInstant, true);
+        if (res.ok) SoundEngine.playCourtBell();
+        this.toast(res.msg, res.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-spouse-primary]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.promotePrimarySpouse(btn.dataset.spousePrimary);
+        SoundEngine.playCourtBell();
+        this.toast(res.msg, res.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelector("#btn-hold-matchmaking")?.addEventListener("click", () => {
+      const res = GameEngine.holdMarriageSelectionEvent();
+      if (res.ok) SoundEngine.playCourtBell();
+      this.toast(res.msg, res.ok ? "gold" : "crimson");
+      this.refreshAll();
+    });
+
+    container.querySelectorAll("[data-court-gift]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.interactWithChar(btn.dataset.courtGift, "gift_gold");
+        if (res.ok) SoundEngine.playCoin();
+        this.toast(res.msg, res.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-fast-marry]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.fastMarryChar(btn.dataset.fastMarry);
+        if (res.ok) SoundEngine.playCourtBell();
+        this.toast(res.msg, res.ok ? "gold" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelector("#btn-auto-mentors")?.addEventListener("click", () => {
+      const res = GameEngine.autoAssignAllChildMentors();
+      SoundEngine.playClick();
+      this.toast(res.msg, res.ok ? "jade" : "crimson");
+      this.refreshAll();
+    });
+
+    container.querySelectorAll("[data-child-train]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.trainChildSpecial(btn.dataset.childTrain, btn.dataset.focus);
+        if (res.ok) SoundEngine.playCoin();
+        this.toast(res.msg, res.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-child-grow]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const res = GameEngine.accelerateChildComingOfAge(btn.dataset.childGrow);
+        if (res.ok) SoundEngine.playCourtBell();
+        this.toast(res.msg, res.ok ? "gold" : "crimson");
         this.refreshAll();
       });
     });
