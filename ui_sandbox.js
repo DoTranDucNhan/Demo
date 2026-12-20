@@ -86,7 +86,7 @@
 
     tickNewYearAgingAndSpawns() {
       if (this.getSandboxFlags().immortalPlayer) {
-        for (const g of this.getPlayerGenerals()) {
+        for (const g of this.getPlayerGenerals(true)) {
           g.health = 100;
           g.wounded = false;
           const age = this.getAge(g) + 1;
@@ -121,12 +121,12 @@
           c.publicOrder = 100;
           c.security = 100;
         }
-        for (const g of this.getPlayerGenerals()) {
+        for (const g of this.getPlayerGenerals(true)) {
           g.loyalty = 100;
         }
       }
       if (sb.immortalPlayer) {
-        for (const g of this.getPlayerGenerals()) {
+        for (const g of this.getPlayerGenerals(true)) {
           g.health = 100;
           g.wounded = false;
           const age = this.getAge(g);
@@ -146,9 +146,17 @@
         const oldGov = this.getChar(city.governorId);
         if (oldGov && oldGov.faction !== newOwnerId) city.governorId = null;
       }
+      if (city.viceGovernorId) {
+        const oldVice = this.getChar(city.viceGovernorId);
+        if (oldVice && oldVice.faction !== newOwnerId) city.viceGovernorId = null;
+      }
       city.owner = newOwnerId;
       city.publicOrder = Math.max(80, city.publicOrder);
-      if (oldOwner && oldOwner !== newOwnerId) this.checkFactionElimination(oldOwner);
+      this.normalizeCityNavalUnits(city);
+      if (oldOwner && oldOwner !== newOwnerId) {
+        this.relocateFactionCapitalIfLost(oldOwner);
+        this.checkFactionElimination(oldOwner, newOwnerId);
+      }
       if (this.state.factions[newOwnerId]) this.state.factions[newOwnerId].alive = true;
       this.updatePlayerTitle();
       return { ok: true, msg: `Đã chuyển chủ sở hữu ${city.name} sang ${this.state.factions[newOwnerId]?.name || newOwnerId}!` };
@@ -172,6 +180,7 @@
       if (!ch) return { ok: false, msg: "Nhân vật không tồn tại." };
       for (const c of Object.values(this.state.cities)) {
         if (c.governorId === ch.id && c.owner !== "player_faction") c.governorId = null;
+        if (c.viceGovernorId === ch.id && c.owner !== "player_faction") c.viceGovernorId = null;
       }
       ch.appeared = true;
       ch.alive = true;
@@ -183,6 +192,7 @@
       ch.loyalty = 100;
       ch.intimacy = 100;
       ch.visitCount = ch.difficulty || 1;
+      ch.courtTitle = null;
       ch.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
       ch.cityId = this.state.playerLoc || "lac_duong";
       this.addChronicle("hero", `⚡ Thiên Thư triệu hồi: Danh nhân ${ch.name} (${ch.courtesy}) quy tụ dưới trướng!`);
@@ -241,11 +251,12 @@
         swornIds: [],
         mentorId: null,
         pregnantMonths: 0,
-        pregnantFatherId: null
+        pregnantFatherId: null,
+        pregnantGeneBonus: 0
       };
       p.children.push(cid);
       if (spouseId && this.getChar(spouseId)) this.getChar(spouseId).children.push(cid);
-      this.state.heirId = cid;
+      this.state.crownPrinceId = cid;
       return { ok: true, child: this.state.characters[cid] };
     }
   });
@@ -263,7 +274,9 @@ Object.assign(GameUI, {
     if (!btn || !GameEngine.state) return;
     const active = GameEngine.hasAnySandboxToggle();
     btn.classList.toggle("god-active", active);
-    btn.textContent = active ? "⚡ GOD ON" : "⚡ ADMIN";
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = active ? "GOD ON" : "ADMIN";
+    else btn.textContent = active ? "⚡ GOD ON" : "⚡ ADMIN";
   },
 
   openSandboxModal(tab = null) {

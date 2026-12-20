@@ -565,11 +565,15 @@ Object.assign(GameEngine, {
         const myCount = this.getPlayerCities().length;
         const theirCities = Object.values(this.state.cities).filter((c) => c.owner === ruledFac.id);
         if (theirCities.length <= 3 && myCount >= theirCities.length * 2) {
-          for (const c of theirCities) c.owner = "player_faction";
+          for (const c of theirCities) {
+            c.owner = "player_faction";
+            this.normalizeCityNavalUnits(c);
+          }
           for (const ch of Object.values(this.state.characters)) {
             if (ch.alive && ch.faction === ruledFac.id) {
               ch.faction = "player_faction";
               ch.loyalty = 80;
+              ch.courtTitle = null;
             }
           }
           ruledFac.alive = false;
@@ -577,7 +581,12 @@ Object.assign(GameEngine, {
           target.faction = "player_faction";
           target.cityId = p.cityId;
           target.loyalty = 80;
+          target.courtTitle = null;
+          if (typeof this.claimImperialSealFromDefeatedFaction === "function") {
+            this.claimImperialSealFromDefeatedFaction(ruledFac.id, ruledFac.name);
+          }
           this.addPrestige(140);
+          this.updatePlayerTitle();
           this.addChronicle("world", `🏳️ ${target.name} thế cùng bị bắt, hạ lệnh toàn phe ${ruledFac.name} (${theirCities.length} thành) mở cổng quy hàng!`);
           this.checkUnificationVictory();
           return { ok: true, msg: `👑 ${target.name} chấp nhận dâng toàn bộ ${theirCities.length} thành trì của ${ruledFac.name} quy hàng!` };
@@ -871,12 +880,13 @@ Object.assign(GameEngine, {
     const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
 
     // Thu thuế lượng vàng & thu hoạch thạch lương (phụ thuộc số dân + công trình + chính trị)
+    const merchantOriginBonus = isPlayer && this.state?.origin === "merchant" ? 0.15 : 0;
     const goldGain = Math.round(
       (60 + c.buildings.market * 38) *
         popFactor *
         taxMult *
         (0.8 + adm.pol / 220) *
-        (1 + (isPlayer ? playerTech.goldRate : isAIWarlord ? 0.24 : 0))
+        (1 + (isPlayer ? playerTech.goldRate + merchantOriginBonus : isAIWarlord ? 0.24 : 0))
     );
     const foodGain = Math.round(
       (135 + c.buildings.farm * 75) *
@@ -1083,7 +1093,10 @@ Object.assign(GameEngine, {
     const stage = isPlayerCity ? this.state?.stage : "warlord";
     const stageCap = stage === "emperor" ? 10000 : stage === "king" ? 5000 : 0;
     const milTechCount = isPlayerCity
-      ? (this.state?.unlockedTechs || []).filter((tid) => TECH_TREE_DATA.find((t) => t.id === tid)?.branch === "Quân Sự").length
+      ? (this.state?.unlockedTechs || []).filter((tid) => {
+          const br = TECH_TREE_DATA.find((t) => t.id === tid)?.branch;
+          return br === "Binh Chế" || br === "Quân Sự";
+        }).length
       : 0;
     const techCap = milTechCount * 2500;
 
@@ -1730,50 +1743,77 @@ Object.assign(GameEngine, {
     const atkInfo = this.computeArmyPower(b.attacker, b.isNavalTerrain, b.wallHp > 0);
     const defInfo = this.computeArmyPower(b.defender, b.isNavalTerrain, false);
 
-    // Xử lý Đấu Tướng Đơn Đả Độc Đấu (Duel)
+    // Xử lý Đấu Tướng Đơn Đả Độc Đấu (Duel — mỗi trận tối đa 1 lần khiêu chiến)
     if (playerTactic === "duel") {
-      const myCmd = this.getChar(playerSide.commanderId) || this.getPlayer();
-      const enCmd = this.getChar(enemySide.commanderId);
-      const myWar = this.getEffectiveStats(myCmd).war + (this.state.origin === "wanderer" && myCmd.id === this.state.playerId ? 8 : 0);
-      const enWar = enCmd ? this.getEffectiveStats(enCmd).war : 65;
-      const enName = enCmd ? enCmd.name : "Hiệu úy thủ thành";
-
-      const myScore = myWar + this.randInt(-10, 16);
-      const enScore = enWar + this.randInt(-10, 14);
-
-      if (myScore >= enScore) {
-        const moraleDrop = myScore - enScore >= 18 ? 30 : 20;
-        enemySide.morale = Math.max(0, enemySide.morale - moraleDrop);
-        playerSide.morale = Math.min(120, playerSide.morale + 12);
-        this.applyUnitCasualties(enemySide.units, Math.round(this.getTotalUnits(enemySide.units) * 0.14));
-        if (enCmd && myScore - enScore >= 20) {
-          enCmd.wounded = true;
-          enCmd.health = Math.max(25, enCmd.health - 30);
-          b.logs.push(
-            `⚔️ ĐẤU TƯỚNG ĐẠI THẮNG! ${myCmd.name} (Võ ${myWar}) đánh bật ${enName} (Võ ${enWar}) trọng thương rơi ngựa! Sĩ khí địch sụp đổ -${moraleDrop}!`
-          );
-        } else {
-          b.logs.push(`⚔️ ĐẤU TƯỚNG THẮNG LỢI! ${myCmd.name} áp đảo ${enName} sau 30 hiệp! Sĩ khí địch giảm -${moraleDrop}!`);
-        }
+      if (playerSide.duelDone) {
+        b.logs.push(`⚠️ Hai bên đã giao đấu chủ tướng trong trận này, đại quân chuyển sang Tổng tấn công trực diện!`);
+        playerTactic = "assault";
       } else {
-        playerSide.morale = Math.max(0, playerSide.morale - 15);
-        this.applyUnitCasualties(playerSide.units, Math.round(this.getTotalUnits(playerSide.units) * 0.09));
-        b.logs.push(`⚔️ Đấu tướng bất lợi: ${enName} võ nghệ cao cường đẩy lùi ${myCmd.name}, sĩ khí quân ta -15.`);
+        playerSide.duelDone = true;
+        const myCmd = this.getChar(playerSide.commanderId) || this.getPlayer();
+        const enCmd = this.getChar(enemySide.commanderId);
+        const VANGUARD_HEROES = new Set(["lu_bo", "quan_vu", "trieu_van", "truong_phi", "ma_sieu", "hoang_trung", "dien_vi", "hua_chu"]);
+        const wandererBonus = this.state.origin === "wanderer" && myCmd.id === this.state.playerId ? 12 : 0;
+        const heroBonus = VANGUARD_HEROES.has(myCmd?.id) ? 6 : 0;
+        const enHeroBonus = VANGUARD_HEROES.has(enCmd?.id) ? 6 : 0;
+        const myWar = this.getEffectiveStats(myCmd).war + wandererBonus + heroBonus;
+        const enWar = (enCmd ? this.getEffectiveStats(enCmd).war : 65) + enHeroBonus;
+        const enName = enCmd ? enCmd.name : "Hiệu úy thủ thành";
+
+        const myScore = myWar + this.randInt(-10, 16);
+        const enScore = enWar + this.randInt(-10, 14);
+
+        if (myScore >= enScore) {
+          const moraleDrop = myScore - enScore >= 18 ? 30 : 20;
+          enemySide.morale = Math.max(0, enemySide.morale - moraleDrop);
+          playerSide.morale = Math.min(120, playerSide.morale + 12);
+          this.applyUnitCasualties(enemySide.units, Math.round(this.getTotalUnits(enemySide.units) * 0.14));
+          if (enCmd && myScore - enScore >= 20) {
+            enCmd.wounded = true;
+            enCmd.health = Math.max(25, enCmd.health - 30);
+            b.logs.push(
+              `⚔️ ĐẤU TƯỚNG ĐẠI THẮNG! ${myCmd.name} (Võ ${myWar}) đánh bật ${enName} (Võ ${enWar}) trọng thương rơi ngựa! Sĩ khí địch sụp đổ -${moraleDrop}!`
+            );
+          } else {
+            b.logs.push(`⚔️ ĐẤU TƯỚNG THẮNG LỢI! ${myCmd.name} áp đảo ${enName} sau 30 hiệp! Sĩ khí địch giảm -${moraleDrop}!`);
+          }
+        } else {
+          playerSide.morale = Math.max(0, playerSide.morale - 15);
+          this.applyUnitCasualties(playerSide.units, Math.round(this.getTotalUnits(playerSide.units) * 0.09));
+          b.logs.push(`⚔️ Đấu tướng bất lợi: ${enName} võ nghệ cao cường đẩy lùi ${myCmd.name}, sĩ khí quân ta -15.`);
+        }
       }
     }
+
+    const atkTacticNow = b.playerIsDefender ? aiTactic : playerTactic;
+    const defTacticNow = b.playerIsDefender ? playerTactic : aiTactic;
 
     // Tính sát thương hiệp đánh chính
     let atkMult = this.getUnitCounterMultiplier(b.attacker.units, b.defender.units, b.isNavalTerrain);
     let defMult = this.getUnitCounterMultiplier(b.defender.units, b.attacker.units, b.isNavalTerrain);
 
     const tech = this.getTechBonuses();
+    const MASTER_STRATEGISTS = new Set(["gia_cat_luong", "chu_du", "luc_ton", "quach_gia", "tu_ma_y", "bang_thong", "tuan_uc", "gia_hu"]);
+    const atkStrategistBonus = MASTER_STRATEGISTS.has(atkInfo.cmd?.id) ? 0.14 : 0;
+    const defStrategistBonus = MASTER_STRATEGISTS.has(defInfo.cmd?.id) ? 0.14 : 0;
 
     // Tương khắc chiến thuật
-    if (atkTactic === "assault") atkMult *= 1.24;
-    if (atkTactic === "fire") {
+    if (atkTacticNow === "assault") {
+      const wandererCharge = !b.playerIsDefender && this.state.origin === "wanderer" && atkInfo.cmd?.id === this.state.playerId ? 0.18 : 0;
+      atkMult *= 1.24 + wandererCharge;
+    }
+    if (atkTacticNow === "siege") {
+      // Công thành phá lũy: tập trung bắn phá tường thành, che chắn giảm thương vong trước tên bắn từ mặt thành
+      atkMult *= b.wallHp > 0 ? 1.12 : 1.05;
+      defMult *= 0.78;
+      if (b.wallHp > 0) {
+        b.logs.push(`🛞 Đội xe Công thành & máy bắn đá dồn dập oanh kích tường lũy, lá chắn mộc che chở bộ binh tiến sát chân thành!`);
+      }
+    }
+    if (atkTacticNow === "fire") {
       const fireSuccess = atkInfo.eff.int + (b.isNavalTerrain ? 18 : 0) + this.randInt(-10, 20) >= 72;
       if (fireSuccess) {
-        atkMult *= 1.42 + (b.playerIsDefender ? 0 : tech.firePower);
+        atkMult *= 1.42 + (b.playerIsDefender ? 0 : tech.firePower) + atkStrategistBonus;
         b.defender.morale = Math.max(0, b.defender.morale - 14);
         b.logs.push(`🔥 Hỏa công bên công bốc cháy ngút trời, thiêu rụi doanh lũy quân thủ!`);
       } else {
@@ -1781,27 +1821,27 @@ Object.assign(GameEngine, {
         b.logs.push(`💨 Gió đổi chiều khiến Hỏa công của bên công kém hiệu quả.`);
       }
     }
-    if (atkTactic === "ambush") {
-      if (defTactic === "assault") {
-        atkMult *= 1.5 + (b.playerIsDefender ? 0 : tech.ambushPower);
+    if (atkTacticNow === "ambush") {
+      if (defTacticNow === "assault") {
+        atkMult *= 1.5 + (b.playerIsDefender ? 0 : tech.ambushPower) + atkStrategistBonus;
         b.defender.morale = Math.max(0, b.defender.morale - 16);
         b.logs.push(`🎯 Phục kích trúng đích! Quân thủ nôn nóng xuất kích lọt ngay vào ổ mai phục!`);
       } else {
-        atkMult *= 1.12;
+        atkMult *= 1.12 + atkStrategistBonus * 0.5;
       }
     }
 
-    if (defTactic === "defend") {
+    if (defTacticNow === "defend") {
       defMult *= 1.22;
       atkMult *= b.isPassTerrain ? 0.62 : 0.75; // Quan ải như Hổ Lao Quan phòng thủ cực kỳ kiên cố!
-    } else if (defTactic === "fire") {
+    } else if (defTacticNow === "fire") {
       if (defInfo.eff.int + this.randInt(-10, 20) >= 72) {
-        defMult *= 1.38;
+        defMult *= 1.38 + defStrategistBonus;
         b.attacker.morale = Math.max(0, b.attacker.morale - 12);
         b.logs.push(`🔥 Quân thủ phóng hỏa tiễn từ trên mặt thành xuống đội hình công thành!`);
       }
-    } else if (defTactic === "ambush" && atkTactic === "assault") {
-      defMult *= 1.45;
+    } else if (defTacticNow === "ambush" && atkTacticNow === "assault") {
+      defMult *= 1.45 + defStrategistBonus;
       b.attacker.morale = Math.max(0, b.attacker.morale - 14);
       b.logs.push(`🎯 Phục binh từ hai cánh thành trì bất ngờ đánh tạt sườn đội quân Tổng tấn công!`);
     }
@@ -1823,7 +1863,8 @@ Object.assign(GameEngine, {
 
     // Phá tường thành
     const siegeUnits = b.attacker.units.siege || 0;
-    const wallDmg = Math.round(28 + siegeUnits * 0.42 + atkTotal * 0.018 * (atkTactic === "assault" || atkTactic === "fire" ? 1.35 : 0.9));
+    const wallTacticMult = atkTacticNow === "siege" ? 1.85 : atkTacticNow === "assault" || atkTacticNow === "fire" ? 1.35 : 0.9;
+    const wallDmg = Math.round((28 + siegeUnits * 0.45 + atkTotal * 0.018) * wallTacticMult);
     const prevWall = b.wallHp;
     b.wallHp = Math.max(0, b.wallHp - wallDmg);
     if (prevWall > 0 && b.wallHp === 0) {

@@ -867,7 +867,7 @@ Object.assign(GameUI, {
               <tr>
                 <td><span class="faction-pill" style="background:${f.color};color:${f.textColor}">${this.esc(f.name)}</span></td>
                 <td><strong>${cCount}</strong> thành</td>
-                <td>${Math.round(f.gold)}V / ${Math.round(f.food)}L</td>
+                <td>${GameEngine.fmtGold(f.gold)} / ${GameEngine.fmtFood(f.food)}</td>
                 <td style="color:${rel >= 30 ? "#4ade80" : rel <= -30 ? "#f87171" : "#dfd3bd"}"><strong>${rel}</strong></td>
                 <td>${isAllied ? "🤝 Đồng minh" : rel <= -50 ? "⚔️ Thù địch" : "Trung lập"}</td>
                 <td>
@@ -1221,20 +1221,22 @@ Object.assign(GameUI, {
   /* ---------------- SUBPAGE 7: KHOA KỸ QUỐC GIA (4 NHÁNH x 4 CẤP) ---------------- */
   renderTechPage(container) {
     const st = GameEngine.state;
-    const branches = ["Nông Nghiệp", "Thương Mại", "Quân Sự", "Nội Chính"];
+    const branches = ["Nông Thương", "Binh Chế", "Mưu Lược", "Đế Đạo"];
     const bonus = GameEngine.getTechBonuses();
+    const avgTroopBoost = Math.round(((bonus.infPower + bonus.cavPower + bonus.arcPower) / 3 + bonus.combatBonus) * 100);
 
     container.innerHTML = `
       <div class="ink-card" style="margin-bottom:16px;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center">
         <div>
           <h4 style="color:var(--border-gold);margin-bottom:4px">🛠 Viện Nghiên Cứu Quốc Sách — Điểm Khoa Kỹ Hiện Có: <span style="color:#fde047">${st.resources.techPoints}</span></h4>
-          <div style="font-size:12px;color:var(--text-muted)">Xây nâng cấp <strong>Học Viện</strong> tại các thành trì và bổ nhiệm Thái thú Trí tuệ cao để gia tăng điểm Khoa kỹ mỗi tháng.</div>
+          <div style="font-size:12px;color:var(--text-muted)">Xây nâng cấp <strong>Học Viện</strong> tại các thành trì và bổ nhiệm Thái thú Trí tuệ cao để gia tăng điểm Khoa kỹ mỗi tháng (đã mở <strong>${st.unlockedTechs.length}/${TECH_TREE_DATA.length}</strong> Quốc sách).</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px">
           <span class="stat-chip">🌾 Lương +${Math.round(bonus.foodRate * 100)}%</span>
           <span class="stat-chip">🪙 Thuế +${Math.round(bonus.goldRate * 100)}%</span>
-          <span class="stat-chip">⚔️ Công +${Math.round(bonus.atkBonus * 100)}%</span>
-          <span class="stat-chip">🛡️ Thủ +${Math.round(bonus.defBonus * 100)}%</span>
+          <span class="stat-chip">⚔️ Quân lực +${avgTroopBoost}%</span>
+          <span class="stat-chip">📚 Khoa kỹ +${Math.round(bonus.techRate * 100)}%</span>
+          <span class="stat-chip">🚚 Giảm hao lương -${Math.round(bonus.supplySave * 100)}%</span>
         </div>
       </div>
 

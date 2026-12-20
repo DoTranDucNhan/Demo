@@ -2,6 +2,27 @@
    Kết thúc trận, Mật thám, Ngoại giao, Khoa kỹ, Triều chính, Kế thừa & Qua tháng */
 
 Object.assign(GameEngine, {
+  claimImperialSealFromDefeatedFaction(factionId, factionName = "chư hầu") {
+    if (!factionId) return;
+    let hadSeal = this.state.imperialSealOwnerFaction === factionId;
+    for (const ch of Object.values(this.state.characters)) {
+      if ((ch.faction === factionId || ch.id === this.state.factions[factionId]?.rulerId) && ch.equipped?.book === "ngoc_ty") {
+        ch.equipped.book = null;
+        hadSeal = true;
+      }
+    }
+    if (hadSeal) {
+      this.state.imperialSealOwnerFaction = "player_faction";
+      if (!this.playerHasImperialSeal()) {
+        this.state.resources.inventory.push("ngoc_ty");
+        this.addChronicle(
+          "world",
+          `✨ THU ĐƯỢC QUỐC BẢO! Thu phục ${factionName}, ${this.getPlayer()?.name || "Chúa công"} chính thức sở hữu Ngọc Tỷ Truyền Quốc!`
+        );
+      }
+    }
+  },
+
   finishBattle(winnerSide, isRetreatOrTimeout = false) {
     const b = this.state.activeBattle;
     if (!b || b.finished) return;
@@ -16,9 +37,10 @@ Object.assign(GameEngine, {
         // Người chơi CHIẾM ĐƯỢC THÀNH!
         const oldOwner = targetCity.owner;
         targetCity.defense = Math.max(150, Math.round(targetCity.maxDefense * 0.45));
+        targetCity.viceGovernorId = null;
 
         if (b.mode === "uprising") {
-          this.state.resources.personalUnits = { ...b.attacker.units };
+          this.state.resources.personalUnits = { infantry: 0, cavalry: 0, archer: 0, navy: 0, siege: 0 };
           this.establishPlayerFaction(
             targetCity.id,
             b.uprisingMeta?.customFactionName,
@@ -26,6 +48,10 @@ Object.assign(GameEngine, {
             b.uprisingMeta?.customColor
           );
           targetCity.units = { ...b.attacker.units };
+          if (this.getTotalUnits(targetCity.units) < 1200) {
+            targetCity.units.infantry = (targetCity.units.infantry || 0) + (1200 - this.getTotalUnits(targetCity.units));
+          }
+          this.normalizeCityNavalUnits(targetCity);
           this.addPrestige(140);
           this.addChronicle(
             "war",
@@ -34,16 +60,31 @@ Object.assign(GameEngine, {
         } else {
           targetCity.owner = "player_faction";
           targetCity.units = { ...b.attacker.units };
-          targetCity.governorId = b.attacker.commanderId;
+          this.normalizeCityNavalUnits(targetCity);
+
+          // Chỉ bổ nhiệm Chủ soái làm Thái thú thành mới nếu tướng đó chưa bận làm Thái thú / Phó tướng ở thành khác
+          const otherMyCities = this.getPlayerCities().filter((c) => c.id !== targetCity.id);
+          const isBusyElsewhere = (cid) =>
+            !!cid && otherMyCities.some((c) => c.governorId === cid || c.viceGovernorId === cid);
+          if (b.attacker.commanderId && !isBusyElsewhere(b.attacker.commanderId)) {
+            targetCity.governorId = b.attacker.commanderId;
+            const cmd = this.getChar(b.attacker.commanderId);
+            if (cmd) cmd.cityId = targetCity.id;
+          } else if (b.attacker.viceId && !isBusyElsewhere(b.attacker.viceId)) {
+            targetCity.governorId = b.attacker.viceId;
+            const vice = this.getChar(b.attacker.viceId);
+            if (vice) vice.cityId = targetCity.id;
+          } else {
+            targetCity.governorId = null;
+          }
+
           targetCity.publicOrder = this.clamp(targetCity.publicOrder - 12, 35, 100);
-          const cmd = this.getChar(b.attacker.commanderId);
-          if (cmd) cmd.cityId = targetCity.id;
           this.addPrestige(targetCity.tier === 1 ? 180 : targetCity.tier === 2 ? 95 : 55);
           this.addGold(targetCity.tier <= 2 ? 380 : 180);
           this.addChronicle("war", `Đại quân ${this.state.factions.player_faction.name} công hạ thành ${targetCity.name}!`);
         }
 
-        // Bắt tù binh tướng địch trong thành
+        // Bắt tù binh tướng địch trong thành (gỡ chức Thái thú thành cũ nếu có)
         const enemyChars = Object.values(this.state.characters).filter(
           (c) => c.alive && c.appeared && c.faction === oldOwner && (c.cityId === targetCity.id || c.id === b.defender.commanderId)
         );
@@ -52,35 +93,49 @@ Object.assign(GameEngine, {
           if (Math.random() < 0.48) {
             ec.isPrisonerOf = "player";
             ec.faction = null;
+            for (const ct of Object.values(this.state.cities)) {
+              if (ct.governorId === ec.id) ct.governorId = null;
+              if (ct.viceGovernorId === ec.id) ct.viceGovernorId = null;
+            }
             b.capturedIds.push(ec.id);
             b.logs.push(`⛓️ Đã bắt sống danh tướng địch ${ec.name} (${ec.courtesy}) làm tù binh!`);
           } else {
-            // Chạy sang thành khác cùng phe
             const remainCities = Object.values(this.state.cities).filter((c) => c.owner === oldOwner);
             if (remainCities.length > 0) {
               ec.cityId = remainCities[0].id;
             } else if (ec.id !== this.state.factions[oldOwner]?.rulerId) {
-              ec.faction = null; // Phe địch diệt vong -> thuộc tướng hóa Tại Dã
+              ec.faction = null;
             }
           }
         }
 
+        this.relocateFactionCapitalIfLost(oldOwner);
         this.checkFactionElimination(oldOwner, "player_faction");
         this.updatePlayerTitle();
         this.checkUnificationVictory();
       } else {
-        // Người chơi công thành thất bại -> quân còn sống rút về
+        // Người chơi công thành thất bại -> quân còn sống rút về thành xuất phát (hoặc thành gần nhất của phe ta)
         targetCity.units = { ...b.defender.units };
+        this.normalizeCityNavalUnits(targetCity);
         targetCity.defense = Math.max(100, b.wallHp);
         if (b.mode === "uprising") {
           this.state.resources.personalUnits = { ...b.attacker.units };
-        } else if (b.fromCityId && this.state.cities[b.fromCityId]?.owner === "player_faction") {
-          const fc = this.state.cities[b.fromCityId];
-          for (const k of Object.keys(UNIT_TYPES)) {
-            fc.units[k] = (fc.units[k] || 0) + (b.attacker.units[k] || 0);
+        } else {
+          const fallbackCity =
+            b.fromCityId && this.state.cities[b.fromCityId]?.owner === "player_faction"
+              ? this.state.cities[b.fromCityId]
+              : this.getPlayerCities()[0] || null;
+          if (fallbackCity) {
+            const maxCap = this.getCityMaxGarrison(fallbackCity);
+            let room = Math.max(0, maxCap - this.getTotalUnits(fallbackCity.units));
+            for (const k of Object.keys(UNIT_TYPES)) {
+              const ret = Math.min(room, Math.max(0, Math.floor(b.attacker.units[k] || 0)));
+              fallbackCity.units[k] = (fallbackCity.units[k] || 0) + ret;
+              room -= ret;
+            }
+            this.normalizeCityNavalUnits(fallbackCity);
           }
         }
-        // Rủi ro trọng thương khi đại bại không rút quân kịp
         if (!isRetreatOrTimeout && Math.random() < 0.25) {
           const cmd = this.getChar(b.attacker.commanderId);
           if (cmd) {
@@ -95,33 +150,57 @@ Object.assign(GameEngine, {
       // Người chơi THỦ THÀNH trước AI tấn công
       if (winnerSide === "defender") {
         targetCity.units = { ...b.defender.units };
+        this.normalizeCityNavalUnits(targetCity);
         targetCity.defense = Math.max(120, b.wallHp);
         this.addPrestige(50);
         this.addChronicle("war", `Chiến thắng vẻ vang! Quân ta giữ vững ${targetCity.name}, đánh tan quân xâm lăng!`);
       } else {
         targetCity.owner = b.attacker.factionId;
         targetCity.units = { ...b.attacker.units };
+        this.normalizeCityNavalUnits(targetCity);
         targetCity.governorId = b.attacker.commanderId;
+        targetCity.viceGovernorId = null;
         targetCity.defense = Math.round(targetCity.maxDefense * 0.5);
-        // Rút tướng phe ta về thành còn lại
+
         const remainMy = this.getPlayerCities();
-        for (const ch of this.getPlayerGenerals()) {
+        this.relocateFactionCapitalIfLost("player_faction");
+        const p = this.getPlayer();
+
+        for (const ch of this.getPlayerGenerals(true)) {
           if (ch.cityId === targetCity.id) {
             ch.cityId = remainMy[0]?.id || targetCity.id;
           }
         }
         if (remainMy.length === 0) {
-          // Mất thành cuối cùng -> chuyển lại làm Lãng khách phục quốc!
+          // Mất thành cuối cùng -> chuyển lại làm Lãng khách phục quốc (Đông Sơn tái khởi)!
+          if (this.state.factions.player_faction) {
+            this.state.factions.player_faction.alive = false;
+          }
+          const kinSet = new Set([...(p?.spouses || []), ...(p?.swornIds || []), ...(p?.children || [])]);
+          for (const ch of Object.values(this.state.characters)) {
+            if (!ch.alive || ch.id === p?.id) continue;
+            if (ch.faction === "player_faction") {
+              ch.courtTitle = null;
+              if (kinSet.has(ch.id) || (ch.loyalty || 0) >= 85) {
+                ch.faction = "player_retinue";
+              } else {
+                ch.faction = null;
+              }
+            }
+          }
           this.state.stage = "wanderer";
           this.state.playerFactionId = null;
-          this.getPlayer().faction = null;
-          this.getPlayer().courtTitle = "Lưu Vong Nghĩa Sĩ";
-          this.state.resources.personalUnits = { infantry: 120, cavalry: 30, archer: 0, navy: 0, siege: 0 };
+          if (p) {
+            p.faction = null;
+            p.courtTitle = "Lưu Vong Nghĩa Sĩ";
+          }
+          this.state.resources.personalUnits = { infantry: 140, cavalry: 40, archer: 0, navy: 0, siege: 0 };
           this.addChronicle(
             "war",
-            `Thành ${targetCity.name} thất thủ! ${this.getPlayer().name} dẫn tàn quân ẩn nhẫn mưu đồ Đông Sơn tái khởi!`
+            `Thành ${targetCity.name} thất thủ! ${p?.name || "Chúa công"} dẫn bộ khúc tâm phúc ẩn nhẫn mưu đồ Đông Sơn tái khởi!`
           );
         } else {
+          this.updatePlayerTitle();
           this.addChronicle(
             "war",
             `Thành ${targetCity.name} đã rơi vào tay ${this.state.factions[b.attacker.factionId]?.name || "quân địch"}!`
@@ -141,6 +220,20 @@ Object.assign(GameEngine, {
       fac.alive = false;
       const ruler = this.getChar(fac.rulerId);
 
+      // Nếu người chơi đang làm thuộc tướng (vassal) dưới trướng chư hầu vừa bị diệt -> trở lại làm Du hiệp tự do
+      if (this.state.stage === "vassal" && this.state.playerFactionId === factionId) {
+        const p = this.getPlayer();
+        if (p) {
+          p.faction = null;
+          p.courtTitle = "Bạch Y Du Hiệp";
+        }
+        this.state.stage = "wanderer";
+        this.state.playerFactionId = null;
+        this.state.vassalRank = null;
+        this.state.governedCityId = null;
+        this.addChronicle("hero", `Thế lực ${fac.name} sụp đổ! ${p?.name || "Ngài"} thu nhặt hành trang trở lại làm Du hiệp tự do chờ thời!`);
+      }
+
       // Chủ một phương khi mất nước: CHỈ CÓ THỂ QUY HÀNG HOẶC TUẪN QUỐC (CHẾT), KHÔNG HÓA TƯỚNG TẠI DÃ
       if (ruler && ruler.alive && !ruler.isPrisonerOf) {
         if (conqueredByFactionId === "player_faction") {
@@ -156,6 +249,13 @@ Object.assign(GameEngine, {
             this.addChronicle("hero", `⛓️ Bắt sống quân chủ: ${ruler.name} bị áp giải về dinh — Chúa công có thể cho Quy hàng hoặc Xử trảm!`);
           }
         } else if (conqueredByFactionId && this.state.factions[conqueredByFactionId]?.alive) {
+          // Nếu phe bị AI khác diệt đang giữ Ngọc Tỷ -> chuyển Ngọc Tỷ sang phe AI chiến thắng!
+          if (this.state.imperialSealOwnerFaction === factionId || ruler.equipped?.book === "ngoc_ty") {
+            ruler.equipped.book = null;
+            this.state.imperialSealOwnerFaction = conqueredByFactionId;
+            const winRuler = this.getChar(this.state.factions[conqueredByFactionId].rulerId);
+            if (winRuler && winRuler.alive) winRuler.equipped.book = "ngoc_ty";
+          }
           if (Math.random() < 0.6) {
             ruler.alive = false;
             ruler.faction = null;
@@ -165,6 +265,7 @@ Object.assign(GameEngine, {
           } else {
             ruler.faction = conqueredByFactionId;
             ruler.loyalty = 75;
+            ruler.courtTitle = null;
             const winCap = this.state.factions[conqueredByFactionId].capital;
             if (winCap) ruler.cityId = winCap;
             this.addChronicle("hero", `🏳️ ${ruler.name} thế cùng lực kiệt, mở cổng quy hàng ${this.state.factions[conqueredByFactionId].name}!`);
@@ -181,18 +282,23 @@ Object.assign(GameEngine, {
       for (const ch of Object.values(this.state.characters)) {
         if (ch.alive && ch.id !== fac.rulerId && ch.faction === factionId && !ch.isPrisonerOf) {
           ch.faction = null;
+          ch.courtTitle = null;
+        }
+      }
+      // Dọn sạch mọi tham chiếu Thái thú / Phó tướng cũ không còn khớp phe chủ thành
+      for (const c of Object.values(this.state.cities)) {
+        if (c.governorId) {
+          const g = this.getChar(c.governorId);
+          if (!g || !g.alive || g.faction !== c.owner) c.governorId = null;
+        }
+        if (c.viceGovernorId) {
+          const v = this.getChar(c.viceGovernorId);
+          if (!v || !v.alive || v.faction !== c.owner) c.viceGovernorId = null;
         }
       }
       // Nếu phe đó đang giữ Ngọc Tỷ Truyền Quốc mà người chơi tiêu diệt -> thu được Ngọc Tỷ!
-      if (this.state.imperialSealOwnerFaction === factionId) {
-        this.state.imperialSealOwnerFaction = "player_faction";
-        if (!this.playerHasImperialSeal()) {
-          this.state.resources.inventory.push("ngoc_ty");
-          this.addChronicle(
-            "world",
-            `✨ CHIẾM ĐƯỢC QUỐC BẢO! Tiêu diệt ${fac.name}, ${this.getPlayer().name} thu được Ngọc Tỷ Truyền Quốc!`
-          );
-        }
+      if (conqueredByFactionId === "player_faction") {
+        this.claimImperialSealFromDefeatedFaction(factionId, fac.name);
       }
       this.addChronicle("world", `Thế lực ${fac.name} chính thức diệt vong trước bánh xe lịch sử!`);
     }
@@ -310,6 +416,11 @@ Object.assign(GameEngine, {
       }
       const chance = this.clamp(65 + (eff.cha - targetChar.loyalty) + spyBonus, 25, 95);
       if (Math.random() * 100 < chance) {
+        for (const ct of Object.values(this.state.cities)) {
+          if (ct.governorId === targetChar.id) ct.governorId = null;
+          if (ct.viceGovernorId === targetChar.id) ct.viceGovernorId = null;
+        }
+        targetChar.courtTitle = null;
         targetChar.faction = this.state.playerFactionId === "player_faction" ? "player_faction" : "player_retinue";
         targetChar.cityId = this.getPlayer().cityId;
         targetChar.loyalty = 82;
@@ -397,13 +508,24 @@ Object.assign(GameEngine, {
       myFac.allies[targetFactionId] = until;
       targetFac.allies.player_faction = until;
 
-      // Nếu người chơi chưa kết hôn đủ, có thể đón công chúa/quận chúa chư hầu về làm phi tần!
+      // Nếu người chơi chưa kết hôn đủ hạn ngạch tước vị, có thể đón công chúa/quận chúa chư hầu về làm phi tần!
       const p = this.getPlayer();
-      if (p.spouses.length < 4) {
+      const maxSp = typeof this.getMaxSpouseLimit === "function" ? this.getMaxSpouseLimit() : 4;
+      if (p.spouses.length < maxSp) {
         const brideGender = p.gender === "M" ? "F" : "M";
         const surname = targetFac.name.split(" ").pop();
         const given = this.pick(brideGender === "F" ? NAME_POOL.femaleGiven : NAME_POOL.maleGiven);
         const cid = `noble_spouse_${this.state.year}_${Math.random().toString(36).slice(2, 6)}`;
+        const isFirstSp = p.spouses.length === 0;
+        const rankName = isFirstSp
+          ? this.state.stage === "emperor"
+            ? "Hoàng Hậu"
+            : this.state.stage === "king"
+              ? "Vương Phi"
+              : "Chính Thất"
+          : this.state.stage === "emperor"
+            ? "Quý Phi"
+            : "Trắc Thất";
         this.state.characters[cid] = {
           id: cid,
           name: `${surname} ${given}`,
@@ -439,12 +561,13 @@ Object.assign(GameEngine, {
           fatherId: targetFac.rulerId || null,
           motherId: null,
           spouses: [p.id],
-          consortRank: p.spouses.length === 0 ? "Chính Thất" : "Trắc Thất",
+          consortRank: rankName,
           children: [],
           swornIds: [],
           mentorId: null,
           pregnantMonths: 0,
-          pregnantFatherId: null
+          pregnantFatherId: null,
+          pregnantGeneBonus: 0
         };
         p.spouses.push(cid);
         this.addChronicle("hero", `Tần Tấn chi hảo! ${myFac.name} kết thông gia cùng ${targetFac.name}, đón ${surname} ${given} về dinh!`);
@@ -468,15 +591,19 @@ Object.assign(GameEngine, {
       if (Math.random() * 100 < chance) {
         for (const c of theirCities) {
           c.owner = "player_faction";
+          this.normalizeCityNavalUnits(c);
         }
         for (const ch of Object.values(this.state.characters)) {
           if (ch.alive && ch.faction === targetFactionId) {
             ch.faction = "player_faction";
             ch.loyalty = 82;
+            ch.courtTitle = null;
           }
         }
         targetFac.alive = false;
+        this.claimImperialSealFromDefeatedFaction(targetFactionId, targetFac.name);
         this.addPrestige(160);
+        this.updatePlayerTitle();
         this.addChronicle(
           "world",
           `Uy chấn thiên hạ! Trước thế lực áp đảo của ${myFac.name}, ${targetFac.name} dâng biểu mở cổng thành xin hàng phục!`
@@ -951,10 +1078,20 @@ Object.assign(GameEngine, {
 
   resolvePendingEventChoice(choiceIdx) {
     const ev = this.state.pendingEvent;
-    if (!ev) return { ok: false };
+    if (!ev) return { ok: false, msg: "Không có tấu chương chờ duyệt." };
     const ch = ev.choices[choiceIdx] || ev.choices[0];
     const eff = ch?.effect || {};
     const p = this.getPlayer();
+
+    if (eff.gold && eff.gold < 0 && this.getActiveGold() < Math.abs(eff.gold)) {
+      return { ok: false, msg: `Cần ${this.fmtGold(Math.abs(eff.gold))} để chọn phương án này!` };
+    }
+    if (eff.food && eff.food < 0 && this.getActiveFood() < Math.abs(eff.food)) {
+      return { ok: false, msg: `Cần ${this.fmtFood(Math.abs(eff.food))} để chọn phương án này!` };
+    }
+
+    const tech = this.getTechBonuses();
+    const disasterMitigate = 1 - Math.min(0.6, tech.disasterResist || 0);
 
     if (eff.gold) {
       if (eff.gold > 0) this.addGold(eff.gold);
@@ -969,19 +1106,24 @@ Object.assign(GameEngine, {
     if (eff.troops) {
       if (this.state.playerFactionId === "player_faction") {
         const cap = this.getCity(this.state.factions.player_faction.capital) || this.getPlayerCities()[0];
-        if (cap) cap.units.infantry += eff.troops * 8;
+        if (cap) {
+          const room = Math.max(0, this.getCityMaxGarrison(cap) - this.getTotalUnits(cap.units));
+          cap.units.infantry += Math.min(room, eff.troops * 8);
+        }
       } else {
         this.state.resources.personalUnits.infantry += eff.troops;
       }
     }
     if (eff.order) {
+      const ordDelta = eff.order < 0 ? Math.round(eff.order * disasterMitigate) : eff.order;
       for (const c of this.getPlayerCities()) {
-        c.publicOrder = this.clamp(c.publicOrder + eff.order, 5, 100);
+        c.publicOrder = this.clamp(c.publicOrder + ordDelta, 5, 100);
       }
     }
     if (eff.troopLossPct) {
+      const actualPct = eff.troopLossPct * disasterMitigate;
       for (const c of this.getPlayerCities()) {
-        this.applyUnitCasualties(c.units, Math.round(this.getTotalUnits(c.units) * eff.troopLossPct));
+        this.applyUnitCasualties(c.units, Math.round(this.getTotalUnits(c.units) * actualPct));
       }
     }
     for (const st of ["war", "int", "pol", "lead", "cha"]) {
@@ -1028,10 +1170,10 @@ Object.assign(GameEngine, {
       this.tickNewYearAgingAndSpawns();
     }
 
-    // 4. Hồi phục thương tích nhẹ nếu có Hoa Đà dưới trướng
+    // 4. Hồi phục thương tích nhẹ nếu có Hoa Đà dưới trướng (chăm sóc cả tướng lĩnh lẫn hậu duệ gia tộc)
     const hasHuaTuo = this.getPlayerGenerals().some((g) => g.id === "hoa_da");
     if (hasHuaTuo) {
-      for (const g of this.getPlayerGenerals()) {
+      for (const g of this.getPlayerGenerals(true)) {
         if (g.wounded) g.wounded = false;
         g.health = Math.min(100, g.health + 12);
       }
@@ -1177,10 +1319,12 @@ Object.assign(GameEngine, {
   runCityAutoGovernor(city, govEff) {
     const fac = this.state.factions.player_faction;
     if (!fac || fac.gold < 450) return; // Giữ mức dự phòng tối thiểu cho quốc khố
+    const tech = this.getTechBonuses();
+    const autoEff = tech.autoGovEff || 0;
 
     if (city.publicOrder < 55 && fac.food > 900) {
       fac.food -= 200;
-      city.publicOrder = Math.min(100, city.publicOrder + 12);
+      city.publicOrder = Math.min(100, city.publicOrder + Math.round(12 * (1 + autoEff)));
       return;
     }
 
@@ -1191,7 +1335,6 @@ Object.assign(GameEngine, {
       buildPriorities = ["barracks", "wall", "forge", "farm", "market", "academy"];
     }
 
-    // Tìm công trình cấp thấp nhất theo thứ tự ưu tiên để nâng cấp
     let targetB = null;
     let bestScore = 999;
     for (let i = 0; i < buildPriorities.length; i++) {
@@ -1207,8 +1350,9 @@ Object.assign(GameEngine, {
 
     if (targetB) {
       const lv = city.buildings[targetB];
-      const cost = Math.round(BUILDINGS_META[targetB].baseCost * (1 + lv * 0.52) * (1 - Math.min(0.25, govEff.pol * 0.002)));
-      if (fac.gold >= cost + 350 && Math.random() < 0.65) {
+      const discount = Math.min(0.4, govEff.pol * 0.002 + autoEff * 0.5);
+      const cost = Math.round(BUILDINGS_META[targetB].baseCost * (1 + lv * 0.52) * (1 - discount));
+      if (fac.gold >= cost + 350 && Math.random() < Math.min(0.9, 0.65 + autoEff)) {
         fac.gold -= cost;
         city.buildings[targetB] = lv + 1;
         if (targetB === "wall") {
@@ -1218,15 +1362,20 @@ Object.assign(GameEngine, {
       }
     }
 
-    // Nếu ưu tiên Quân sự hoặc Cân bằng, tự tuyển quân khi đồn trú mỏng
-    if ((city.autoMode === "military" || city.autoMode === "balanced") && fac.gold > 650 && fac.food > 1400) {
+    // Nếu ưu tiên Quân sự hoặc Cân bằng, tự tuyển quân tương ứng sức chứa Đại doanh (tôn trọng dân số dự phòng)
+    if ((city.autoMode === "military" || city.autoMode === "balanced") && fac.gold > 700 && fac.food > 1600) {
+      const maxCap = this.getCityMaxGarrison(city);
       const curTroops = this.getTotalUnits(city.units);
-      const targetTroops = city.autoMode === "military" ? 5500 : 3200;
-      if (curTroops < targetTroops) {
-        const uType = city.isNaval && Math.random() < 0.3 ? "navy" : Math.random() < 0.35 ? "archer" : "infantry";
-        city.units[uType] = (city.units[uType] || 0) + 180;
-        fac.gold -= 120;
-        fac.food -= 70;
+      const desiredRatio = city.autoMode === "military" ? 0.55 : 0.35;
+      const targetTroops = Math.min(maxCap, Math.max(city.autoMode === "military" ? 6500 : 3800, Math.round(maxCap * desiredRatio)));
+      const popAvail = Math.max(0, (city.population || 0) - 18000);
+      if (curTroops < targetTroops && popAvail >= 250) {
+        const batch = Math.min(Math.round(240 * (1 + autoEff)), targetTroops - curTroops, popAvail);
+        const uType = city.isNaval && Math.random() < 0.3 ? "navy" : Math.random() < 0.32 ? "cavalry" : Math.random() < 0.45 ? "archer" : "infantry";
+        city.units[uType] = (city.units[uType] || 0) + batch;
+        city.population -= batch;
+        fac.gold = Math.max(0, fac.gold - Math.round(batch * 0.62));
+        fac.food = Math.max(0, fac.food - Math.round(batch * 0.32));
       }
     }
   }

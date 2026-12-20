@@ -435,17 +435,21 @@ const GameEngine = {
       }
     }
 
-    if (c.courtTitle) {
+    if (c.courtTitle && (!this.state || c.faction === "player_faction")) {
       const ct = COURT_TITLES.find((t) => t.name === c.courtTitle || t.id === c.courtTitle);
-      if (ct && ct.bonus) {
+      const curRank = this.state ? STAGE_ORDER[this.state.stage] || 1 : 3;
+      if (ct && ct.bonus && (STAGE_ORDER[ct.minStage] || 1) <= curRank) {
         for (const [k, v] of Object.entries(ct.bonus)) {
           bonuses[k] = (bonuses[k] || 0) + v;
         }
       }
     }
 
-    if (this.state && c.faction === "player_faction") {
-      lifespan += this.getTechBonuses().lifespanAll;
+    const pTech = this.state && (c.faction === "player_faction" || c.faction === "player_retinue" || c.id === this.state.playerId)
+      ? this.getTechBonuses()
+      : null;
+    if (pTech) {
+      lifespan += pTech.lifespanAll || 0;
     }
 
     // Phạt nhẹ Võ lực nếu bị trọng thương hoặc quá già yếu (trừ Hoàng Trung!)
@@ -461,6 +465,7 @@ const GameEngine = {
     pol = this.clamp(pol + bonuses.pol, 5, 125);
     lead = this.clamp(lead + bonuses.lead + Math.floor(woundPenalty / 2), 5, 125);
     cha = this.clamp(cha + bonuses.cha, 5, 125);
+    const loyaltyBoost = pTech ? pTech.loyaltyBase || 0 : 0;
 
     return {
       war,
@@ -468,7 +473,7 @@ const GameEngine = {
       pol,
       lead,
       cha,
-      loyalty: c.id === this.state?.playerId ? 100 : this.clamp(c.loyalty, 0, 100),
+      loyalty: c.id === this.state?.playerId ? 100 : this.clamp((c.loyalty ?? 80) + loyaltyBoost, 0, 100),
       lifespan,
       bonuses
     };
@@ -1477,11 +1482,56 @@ const GameEngine = {
      GIAO TIẾP NHÂN VẬT, CHIÊU MỘ, GIA TỘC & BẢO VẬT
      ========================================================================== */
 
-  getPlayerGenerals() {
+  getPlayerGenerals(includeMinors = false) {
     if (!this.state) return [];
     return Object.values(this.state.characters).filter(
-      (c) => c.alive && c.appeared && (c.faction === "player_faction" || c.faction === "player_retinue" || c.id === this.state.playerId)
+      (c) =>
+        c.alive &&
+        c.appeared &&
+        (c.faction === "player_faction" || c.faction === "player_retinue" || c.id === this.state.playerId) &&
+        (includeMinors || c.id === this.state.playerId || this.getAge(c) >= 16)
     );
+  },
+
+  /* Chuyển Thủy quân lên bờ thành Bộ binh nếu tiếp quản / đóng tại thành nội địa không có bến cảng */
+  normalizeCityNavalUnits(cityOrId) {
+    const city = typeof cityOrId === "string" ? this.getCity(cityOrId) : cityOrId;
+    if (!city || !city.units || city.isNaval) return;
+    const nav = Math.max(0, Math.floor(city.units.navy || 0));
+    if (nav > 0) {
+      city.units.infantry = (city.units.infantry || 0) + nav;
+      city.units.navy = 0;
+    }
+  },
+
+  /* Tự động dời Đô về thành lớn nhất còn lại nếu Kinh đô / Thủ phủ cũ bị thất thủ */
+  relocateFactionCapitalIfLost(factionId) {
+    if (!this.state || !factionId) return;
+    const fac = this.state.factions[factionId];
+    if (!fac || !fac.alive) return;
+    const curCap = fac.capital ? this.state.cities[fac.capital] : null;
+    if (curCap && curCap.owner === factionId) return;
+
+    const remaining = Object.values(this.state.cities)
+      .filter((c) => c.owner === factionId)
+      .sort((a, b) => a.tier - b.tier || this.getTotalUnits(b.units) - this.getTotalUnits(a.units));
+    if (remaining.length === 0) return;
+
+    const nextCap = remaining[0];
+    fac.capital = nextCap.id;
+    const ruler = this.getChar(fac.rulerId);
+    if (ruler && ruler.alive && ruler.faction === factionId) {
+      ruler.cityId = nextCap.id;
+      if (!nextCap.governorId) nextCap.governorId = ruler.id;
+    }
+    if (factionId === "player_faction") {
+      const curLocCity = this.getCity(this.state.playerLoc);
+      if (!curLocCity || curLocCity.owner !== "player_faction") {
+        this.state.playerLoc = nextCap.id;
+        const p = this.getPlayer();
+        if (p) p.cityId = nextCap.id;
+      }
+    }
   },
 
   /* ---------------- QUY ĐỔI ĐƠN VỊ CỔ PHONG (10.000 = 1 VẠN) ---------------- */

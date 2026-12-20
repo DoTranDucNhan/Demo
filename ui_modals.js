@@ -250,14 +250,25 @@ Object.assign(GameUI, {
             <strong>🎯 Phục Kích Kỳ Binh</strong>
             <small>Khắc chế cực mạnh nếu đối phương chọn Tổng tấn công.</small>
           </button>
-          <button type="button" class="tactic-btn" data-tactic="duel">
-            <strong>🐎 Đấu Tướng Đơn Đấu</strong>
-            <small>Chủ tướng xuất mã khiêu chiến Võ lực — thắng làm sụp đổ 30 sĩ khí địch!</small>
+          <button type="button" class="tactic-btn" data-tactic="duel" ${(b.playerIsDefender ? b.defender : b.attacker).duelDone ? "disabled" : ""}>
+            <strong>🐎 Đấu Tướng Đơn Đấu ${(b.playerIsDefender ? b.defender : b.attacker).duelDone ? "(Đã đấu)" : ""}</strong>
+            <small>Chủ tướng xuất mã khiêu chiến Võ lực (1 lần/trận) — thắng giảm 30 sĩ khí địch!</small>
           </button>
+          ${
+            !b.playerIsDefender && b.wallHp > 0
+              ? `
+          <button type="button" class="tactic-btn" data-tactic="siege">
+            <strong>🛞 Công Thành Phá Lũy</strong>
+            <small>Tập trung oanh kích phá vỡ Tường thành/Quan ải x1.85 và giảm 22% tên bắn.</small>
+          </button>
+          `
+              : `
           <button type="button" class="tactic-btn" data-tactic="defend">
             <strong>🏯 Thủ Thành / Cố Thủ</strong>
-            <small>Tận dụng Tường thành & Quan ải giảm mạnh thương vong, phản kích.</small>
+            <small>Tận dụng Tường thành &amp; Quan ải giảm mạnh thương vong, phản kích.</small>
           </button>
+          `
+          }
           <button type="button" class="tactic-btn" data-tactic="retreat">
             <strong>🚩 Rút Quân Bảo Toàn</strong>
             <small>Thu binh rời chiến trường tránh tổn thất thêm.</small>
@@ -323,6 +334,8 @@ Object.assign(GameUI, {
     document.getElementById("event-modal-title").textContent = (ev.title || "TẤU CHƯƠNG THIÊN HẠ").toUpperCase();
     closeBtn.classList.add("hidden");
 
+    const curGold = GameEngine.getActiveGold();
+    const curFood = GameEngine.getActiveFood();
     const body = document.getElementById("event-modal-body");
     body.innerHTML = `
       <p class="scroll-event-desc">${this.esc(ev.desc)}</p>
@@ -333,10 +346,15 @@ Object.assign(GameUI, {
             const m = raw.match(/^(.*?)\s*(\([^()]+\))\s*$/);
             const mainTxt = m ? m[1] : raw;
             const subTxt = m ? m[2] : "";
+            const eff = ch.effect || {};
+            const lackGold = eff.gold && eff.gold < 0 && curGold < Math.abs(eff.gold);
+            const lackFood = eff.food && eff.food < 0 && curFood < Math.abs(eff.food);
+            const cannotAfford = lackGold || lackFood;
             return `
-              <button type="button" class="scroll-choice-btn" data-ev-choice="${idx}">
+              <button type="button" class="scroll-choice-btn" data-ev-choice="${idx}" ${cannotAfford ? "disabled" : ""}>
                 <strong>${this.esc(mainTxt)}</strong>
                 ${subTxt ? `<small>${this.esc(subTxt)}</small>` : ""}
+                ${cannotAfford ? `<small style="color:#fca5a5">(Không đủ ${lackGold ? "Vàng" : "Lương"})</small>` : ""}
               </button>
             `;
           })
@@ -347,7 +365,11 @@ Object.assign(GameUI, {
 
     body.querySelectorAll("[data-ev-choice]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        GameEngine.resolvePendingEventChoice(Number(btn.dataset.evChoice));
+        const res = GameEngine.resolvePendingEventChoice(Number(btn.dataset.evChoice));
+        if (!res.ok) {
+          this.toast(res.msg || "Chưa đủ tài nguyên cho lựa chọn này.", "crimson");
+          return;
+        }
         SoundEngine.playCourtBell();
         modal.classList.add("hidden");
         closeBtn.classList.remove("hidden");

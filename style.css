@@ -2578,13 +2578,17 @@ input[type="number"]:focus,
     border-color 150ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .scroll-choice-btn:hover {
+  .scroll-choice-btn:hover:not(:disabled) {
     filter: brightness(1.1);
     border-color: var(--accent-emperor);
   }
 }
-.scroll-choice-btn:active {
+.scroll-choice-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+.scroll-choice-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 .scroll-choice-btn strong {
   font-family: var(--font-serif);
