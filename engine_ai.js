@@ -359,15 +359,20 @@ Object.assign(GameEngine, {
   /* ---------------- RÀ SOÁT TÍNH TOÀN VẸN THẾ LỰC & THÁI THÚ (CHỐNG NGƯỜI CHẾT / SAI PHE) ---------------- */
   sanitizeWorldIntegrity() {
     if (!this.state) return;
-    // 0. Đồng bộ tọa độ địa lý thật (từ d3-geo projection) cho cả file save cũ
+    // 0. Đồng bộ tọa độ địa lý thật & mạng lưới cầu nối chuẩn hóa (từ d3-geo projection) cho cả file save cũ
     if (typeof CITIES_DATA !== "undefined") {
       for (const def of CITIES_DATA) {
         const sc = this.state.cities[def.id];
-        if (sc && Number.isFinite(def.x) && Number.isFinite(def.y)) {
-          sc.x = def.x;
-          sc.y = def.y;
-          sc.lng = def.lng;
-          sc.lat = def.lat;
+        if (sc) {
+          if (Number.isFinite(def.x) && Number.isFinite(def.y)) {
+            sc.x = def.x;
+            sc.y = def.y;
+            sc.lng = def.lng;
+            sc.lat = def.lat;
+          }
+          if (Array.isArray(def.links)) {
+            sc.links = [...def.links];
+          }
         }
       }
     }
@@ -591,27 +596,55 @@ Object.assign(GameEngine, {
         }
       }
 
-      // 4. AI GOM BINH CHIẾN LƯỢC (HẬU PHƯƠNG -> TIỀN TUYẾN & TẬP KẾT ĐẠI QUÂN)
+      // 4. AI GOM BINH CHIẾN LƯỢC (HẬU PHƯƠNG -> TIỀN TUYẾN CÓ CẦU NỐI THÔNG SUỐT, KHÔNG TELEPORT QUA ĐẤT ĐỊCH!)
       if (rear.length > 0 && frontline.length > 0) {
         for (const donor of rear) {
           const donorTotal = this.getTotalUnits(donor.units);
           if (donorTotal <= 1800) continue;
-          frontline.sort((a, b) => this.getTotalUnits(a.units) - this.getTotalUnits(b.units));
-          const needy = frontline[0];
-          const needyCap = this.getCityMaxGarrison ? this.getCityMaxGarrison(needy) : 50000;
-          if (this.getTotalUnits(needy.units) >= needyCap) continue;
-          const sendRatio = Math.min(0.45, (donorTotal - 1200) / donorTotal);
+          const reachableFront = [];
+          for (const fc of frontline) {
+            const fcCap = this.getCityMaxGarrison ? this.getCityMaxGarrison(fc) : 50000;
+            const fcCur = this.getTotalUnits(fc.units);
+            if (fcCur >= fcCap) continue;
+            const path = this.getFriendlyTransitPath(donor.id, fc.id, f.id, true);
+            if (path && path.length >= 2) {
+              reachableFront.push({ city: fc, path, hops: path.length - 1, cur: fcCur, cap: fcCap });
+            }
+          }
+          if (reachableFront.length === 0) continue;
+          reachableFront.sort((a, b) => a.cur + a.hops * 1400 - (b.cur + b.hops * 1400));
+          const chosen = reachableFront[0];
+          const needy = chosen.city;
+          const room = Math.max(0, chosen.cap - chosen.cur);
+          const sendRatio = Math.min(0.45, (donorTotal - 1200) / donorTotal, room / donorTotal);
           if (sendRatio <= 0.08) continue;
+          let sentTotal = 0;
           for (const k of Object.keys(UNIT_TYPES)) {
             const send = Math.floor((donor.units[k] || 0) * sendRatio);
-            donor.units[k] -= send;
-            needy.units[k] = (needy.units[k] || 0) + send;
+            if (send > 0) {
+              donor.units[k] -= send;
+              needy.units[k] = (needy.units[k] || 0) + send;
+              sentTotal += send;
+            }
           }
-          this.normalizeCityNavalUnits(needy);
+          if (sentTotal > 0) {
+            this.normalizeCityNavalUnits(needy);
+            f.food = Math.max(0, f.food - Math.round(sentTotal * 0.04 * chosen.hops));
+            if (this.state.recentBattles.length < 18) {
+              this.state.recentBattles.push({
+                fromId: donor.id,
+                toId: needy.id,
+                path: chosen.path,
+                color: f.color,
+                isTransfer: true,
+                turn: turnNow
+              });
+            }
+          }
         }
       }
 
-      // Gom binh tập kết giữa các thành tiền tuyến để tạo mũi nhọn đột phá
+      // Gom binh tập kết giữa các thành tiền tuyến liền kề để tạo mũi nhọn đột phá
       if (frontline.length >= 2 && Math.random() < 0.65) {
         const sortedFront = [...frontline].sort((a, b) => this.getTotalUnits(b.units) - this.getTotalUnits(a.units));
         const spearhead = sortedFront[0];
@@ -620,12 +653,17 @@ Object.assign(GameEngine, {
           (c) => c.id !== spearhead.id && c.links.includes(spearhead.id) && this.getTotalUnits(c.units) > 3500
         );
         if (support && this.getTotalUnits(spearhead.units) < Math.min(spearCap, 38000)) {
+          let sentSpear = 0;
           for (const k of Object.keys(UNIT_TYPES)) {
             const send = Math.floor((support.units[k] || 0) * 0.28);
             support.units[k] -= send;
             spearhead.units[k] = (spearhead.units[k] || 0) + send;
+            sentSpear += send;
           }
           this.normalizeCityNavalUnits(spearhead);
+          if (sentSpear > 0) {
+            f.food = Math.max(0, f.food - Math.round(sentSpear * 0.04));
+          }
         }
       }
 
@@ -704,7 +742,13 @@ Object.assign(GameEngine, {
           (c) => c.alive && c.appeared && c.faction === attackerFac.id && this.getAge(c) >= 16
         );
         aiChars.sort((a, b) => b.lead + b.war - (a.lead + a.war));
-        this.state.recentBattles.push({ fromId: srcCity.id, toId: dstCity.id, color: attackerFac.color, turn: turnNow });
+        this.state.recentBattles.push({
+          fromId: srcCity.id,
+          toId: dstCity.id,
+          path: [srcCity.id, dstCity.id],
+          color: attackerFac.color,
+          turn: turnNow
+        });
         if (rallySources.length > 0) {
           this.addChronicle(
             "war",
@@ -727,7 +771,13 @@ Object.assign(GameEngine, {
 
       // AI vs AI: mô phỏng trận chiến thực tế có hợp binh, chỉ số tướng, tổn thất & đổi chủ thành
       launched++;
-      this.state.recentBattles.push({ fromId: srcCity.id, toId: dstCity.id, color: attackerFac.color, turn: turnNow });
+      this.state.recentBattles.push({
+        fromId: srcCity.id,
+        toId: dstCity.id,
+        path: [srcCity.id, dstCity.id],
+        color: attackerFac.color,
+        turn: turnNow
+      });
       const atkGov = this.getChar(srcCity.governorId) || this.getChar(attackerFac.rulerId);
       const defGov = this.getChar(dstCity.governorId);
       const atkLead = atkGov ? this.getEffectiveStats(atkGov).lead : 68;

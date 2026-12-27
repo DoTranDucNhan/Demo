@@ -11,6 +11,8 @@ const MapRenderer = {
   viewMode: "faction", // faction | province | resource
   selectedCityId: "lac_duong",
   hoveredCityId: null,
+  hoveredRoutePath: null,
+  hoveredRouteType: null,
   quickMarch: null,
   isDragging: false,
   dragMoved: false,
@@ -68,10 +70,11 @@ const MapRenderer = {
 
     this.canvas.addEventListener("mouseleave", () => {
       this.hoveredCityId = null;
+      this.hoveredRoutePath = null;
       this.hideTooltip();
     });
 
-    // Click chọn thành trên bản đồ (hoặc nhấn vào thành liền kề để Điều Quân / Đánh Nhanh khi đang bật Quick March)
+    // Click chọn thành trên bản đồ (hoặc nhấn vào thành có cầu nối hợp lệ để Điều Quân / Đánh Nhanh khi đang bật Quick March)
     this.canvas.addEventListener("click", (e) => {
       if (this.dragMoved) return;
       const hit = this.hitTestCity(e.clientX, e.clientY);
@@ -80,7 +83,8 @@ const MapRenderer = {
           if (hit.id === this.quickMarch.fromCityId) {
             return;
           }
-          if (this.quickMarch.targets && this.quickMarch.targets.has(hit.id)) {
+          const reachMap = this.quickMarch.reachableTargets || this.quickMarch.targets;
+          if (reachMap && reachMap.has(hit.id)) {
             this.executeQuickMarchTarget(hit.id);
             return;
           }
@@ -90,7 +94,7 @@ const MapRenderer = {
             return;
           }
           GameUI.toast(
-            `${hit.name} không liền kề với ${GameEngine.getCity(this.quickMarch.fromCityId)?.name || "thành xuất phát"} — hãy nhấn vào các thành liền kề đang sáng vòng mục tiêu!`,
+            `Đường hành quân từ ${GameEngine.getCity(this.quickMarch.fromCityId)?.name || "thành xuất phát"} tới ${hit.name} đang bị thành/quan ải địch chặn ngang — hãy hạ thành giáp ranh trước!`,
             "crimson"
           );
           return;
@@ -266,11 +270,14 @@ const MapRenderer = {
     const hit = this.hitTestCity(e.clientX, e.clientY);
     if (!hit) {
       this.hoveredCityId = null;
+      this.hoveredRoutePath = null;
       this.canvas.style.cursor = this.isDragging ? "grabbing" : "grab";
       this.hideTooltip();
       return;
     }
     this.hoveredCityId = hit.id;
+    this.hoveredRoutePath = null;
+    this.hoveredRouteType = null;
     this.canvas.style.cursor = "pointer";
     const tip = document.getElementById("map-tooltip");
     if (!tip) return;
@@ -290,17 +297,55 @@ const MapRenderer = {
       ? `${GameEngine.fmtTroops(troopsNum)}${hit.owner === "player_faction" ? ` / ${GameEngine.formatVan(maxCap)}` : ""}`
       : "??? (Cần Do thám)";
 
+    const fmtPathTxt = (path) =>
+      path.length <= 4
+        ? path.map((cid) => GameEngine.getCity(cid)?.name || cid).join(" → ")
+        : `${GameEngine.getCity(path[0])?.name || path[0]} → ${GameEngine.getCity(path[1])?.name || path[1]} → ... → ${GameEngine.getCity(path[path.length - 1])?.name || ""}`;
+
     let marchHint = "";
-    if (this.quickMarch && this.quickMarch.targets?.has(hit.id)) {
-      const tInfo = this.quickMarch.targets.get(hit.id);
+    const qmReach = this.quickMarch?.reachableTargets || this.quickMarch?.targets;
+    if (this.quickMarch && qmReach?.has(hit.id)) {
+      const tInfo = qmReach.get(hit.id);
       const sendCnt = this.quickMarch.deployCount || 0;
-      const foodCost = GameEngine.calculateMarchFoodCost(sendCnt, 1);
+      const hops = tInfo.hops || 1;
+      const foodCost = GameEngine.calculateMarchFoodCost(sendCnt, hops);
+      this.hoveredRoutePath = tInfo.path || [this.quickMarch.fromCityId, hit.id];
+      this.hoveredRouteType = tInfo.type;
+      const routeSub = hops > 1 ? `<div style="font-size:10.5px;color:#e5d5b7;margin-top:2px">Tuyến (${hops} chặng): ${GameUI.esc(fmtPathTxt(this.hoveredRoutePath))}</div>` : "";
       marchHint =
         tInfo.type === "transfer"
-          ? `<div class="tip-march-tag jade">🚚 Nhấn để chuyển ${GameEngine.fmtTroops(sendCnt)} tới đây (-${GameEngine.fmtFood(foodCost)})</div>`
-          : `<div class="tip-march-tag crimson">⚔️ Nhấn để tiến đánh ngay với ${GameEngine.fmtTroops(sendCnt)} (-${GameEngine.fmtFood(foodCost)})</div>`;
-    } else if (!this.quickMarch && hit.owner === "player_faction" && GameEngine.state.playerFactionId === "player_faction") {
-      marchHint = `<div class="tip-march-sub">💡 Nhấp đúp (Double-click) để kéo quân nhanh</div>`;
+          ? `<div class="tip-march-tag jade">🚚 Nhấn để chuyển ${GameEngine.fmtTroops(sendCnt)} tới đây (${hops} chặng • -${GameEngine.fmtFood(foodCost)})</div>${routeSub}`
+          : `<div class="tip-march-tag crimson">⚔️ Nhấn để tiến đánh (${hops} chặng) với ${GameEngine.fmtTroops(sendCnt)} (-${GameEngine.fmtFood(foodCost)})</div>${routeSub}`;
+    } else if (!this.quickMarch && GameEngine.state.playerFactionId === "player_faction") {
+      const sel = GameEngine.getCity(this.selectedCityId);
+      if (hit.owner === "player_faction") {
+        if (sel && sel.owner === "player_faction" && sel.id !== hit.id) {
+          const p = GameEngine.getFriendlyTransitPath(sel.id, hit.id, "player_faction", true);
+          if (p && p.length >= 2) {
+            this.hoveredRoutePath = p;
+            this.hoveredRouteType = "transfer";
+            marchHint = `<div class="tip-march-sub">🛣️ Cầu nối từ ${GameUI.esc(sel.name)}: ${p.length - 1} chặng (${GameUI.esc(fmtPathTxt(p))})</div>`;
+          } else {
+            marchHint = `<div class="tip-march-sub" style="color:#fca5a5">⚠️ Bị chia cắt đường tiếp tế với ${GameUI.esc(sel.name)}</div>`;
+          }
+        } else {
+          marchHint = `<div class="tip-march-sub">💡 Nhấp đúp (Double-click) để kéo quân nhanh</div>`;
+        }
+      } else if (sel && sel.owner === "player_faction") {
+        const atkP = GameEngine.getAttackPathToEnemy(sel.id, hit.id, 3);
+        if (atkP && atkP.length >= 2) {
+          this.hoveredRoutePath = atkP;
+          this.hoveredRouteType = "attack";
+          marchHint = `<div class="tip-march-sub" style="color:#fde047">⚔️ Tiến công từ ${GameUI.esc(sel.name)}: ${atkP.length - 1} chặng (${GameUI.esc(fmtPathTxt(atkP))})</div>`;
+        }
+      }
+    } else if (!this.quickMarch && (GameEngine.state.stage === "wanderer" || GameEngine.state.stage === "vassal") && hit.id !== GameEngine.state.playerLoc) {
+      const trP = GameEngine.getShortestPath(GameEngine.state.playerLoc, hit.id);
+      if (trP && trP.length >= 2 && trP.length <= 10) {
+        this.hoveredRoutePath = trP;
+        this.hoveredRouteType = "travel";
+        marchHint = `<div class="tip-march-sub">🐎 Đường hành tẩu: ${trP.length - 1} chặng (${GameUI.esc(fmtPathTxt(trP))})</div>`;
+      }
     }
 
     tip.innerHTML = `
@@ -311,7 +356,7 @@ const MapRenderer = {
       ${marchHint}
     `;
     tip.classList.remove("hidden");
-    tip.style.left = `${Math.min(rect.width - 265, e.clientX - rect.left + 14)}px`;
+    tip.style.left = `${Math.min(rect.width - 275, e.clientX - rect.left + 14)}px`;
     tip.style.top = `${Math.max(48, e.clientY - rect.top - 16)}px`;
   },
 
@@ -339,14 +384,51 @@ const MapRenderer = {
     const defaultSend = Math.max(Math.min(200, maxSend), Math.min(maxSend, Math.round(totalAvail * 0.75)));
 
     const targets = new Map();
+    const reachableTargets = new Map();
+    const myFac = GameEngine.state.factions.player_faction;
+    const nowT = GameEngine.getTurnIndex();
+
     for (const nid of city.links) {
       const nb = GameEngine.getCity(nid);
       if (!nb) continue;
-      targets.set(nid, {
+      if (nb.owner !== "player_faction" && (myFac?.allies?.[nb.owner] || 0) > nowT) continue;
+      const entry = {
         id: nid,
         city: nb,
-        type: nb.owner === "player_faction" ? "transfer" : "attack"
-      });
+        type: nb.owner === "player_faction" ? "transfer" : "attack",
+        hops: 1,
+        path: [cityId, nid]
+      };
+      targets.set(nid, entry);
+      reachableTargets.set(nid, entry);
+    }
+
+    // Cho phép nhấn trực tiếp lên thành đồng minh/phe ta nối liền (2..8 chặng) hoặc thành địch sát biên (2..3 chặng qua đất ta)
+    for (const c of Object.values(GameEngine.state.cities)) {
+      if (c.id === cityId || reachableTargets.has(c.id)) continue;
+      if (c.owner === "player_faction") {
+        const fPath = GameEngine.getFriendlyTransitPath(cityId, c.id, "player_faction", true);
+        if (fPath && fPath.length >= 3 && fPath.length <= 9) {
+          reachableTargets.set(c.id, {
+            id: c.id,
+            city: c,
+            type: "transfer",
+            hops: fPath.length - 1,
+            path: fPath
+          });
+        }
+      } else if ((myFac?.allies?.[c.owner] || 0) <= nowT) {
+        const aPath = GameEngine.getAttackPathToEnemy(cityId, c.id, 3);
+        if (aPath && aPath.length >= 3) {
+          reachableTargets.set(c.id, {
+            id: c.id,
+            city: c,
+            type: "attack",
+            hops: aPath.length - 1,
+            path: aPath
+          });
+        }
+      }
     }
 
     this.quickMarch = {
@@ -356,7 +438,8 @@ const MapRenderer = {
       deployCount: defaultSend,
       maxSend,
       autoResolve: this.quickMarch?.autoResolve || false,
-      targets
+      targets,
+      reachableTargets
     };
     SoundEngine.playWarDrum();
     this.renderQuickMarchHUD();
@@ -364,6 +447,7 @@ const MapRenderer = {
 
   exitQuickMarch() {
     this.quickMarch = null;
+    this.hoveredRoutePath = null;
     const hud = document.getElementById("quick-march-hud");
     if (hud) {
       hud.classList.add("hidden");
@@ -900,7 +984,7 @@ const MapRenderer = {
       ctx.restore();
     }
 
-    // 7. Vẽ Đường Hành Quân Nết Đứt Cổ Điển & Mũi Tên Vàng Hướng Tiến Quân Từ Thành Đang Chọn
+    // 7. Vẽ Đường Hành Quân Nét Đứt Cổ Điển & Mũi Tên Vàng Hướng Tiến Quân Từ Thành Đang Chọn
     const selCity = GameEngine.state.cities[this.selectedCityId];
     const drawnPairs = new Set();
     for (const c of cities) {
@@ -913,7 +997,7 @@ const MapRenderer = {
 
         const isHighlighted = selCity && (c.id === selCity.id || nb.id === selCity.id);
         const mx = (c.x + nb.x) / 2;
-        const my = (c.y + nb.y) / 2 - 12;
+        const my = (c.y + nb.y) / 2 - 4;
 
         ctx.beginPath();
         ctx.moveTo(c.x, c.y);
@@ -938,13 +1022,13 @@ const MapRenderer = {
     }
     ctx.setLineDash([]);
 
-    // Mũi tên vàng chỉ hướng hành quân từ thành đang chọn sang các thành kế cận (giống ảnh mẫu)
+    // Mũi tên vàng chỉ hướng hành quân từ thành đang chọn sang các thành kế cận
     if (selCity) {
       for (const nid of selCity.links) {
         const nb = GameEngine.state.cities[nid];
         if (!nb) continue;
         const mx = (selCity.x + nb.x) / 2;
-        const my = (selCity.y + nb.y) / 2 - 12;
+        const my = (selCity.y + nb.y) / 2 - 4;
         const t = 0.68;
         const ax = (1 - t) * (1 - t) * selCity.x + 2 * (1 - t) * t * mx + t * t * nb.x;
         const ay = (1 - t) * (1 - t) * selCity.y + 2 * (1 - t) * t * my + t * t * nb.y;
@@ -970,34 +1054,51 @@ const MapRenderer = {
       }
     }
 
-    // 7B. Vẽ đường hành quân chiến sự & điều động tiếp viện (AI & Người chơi)
+    // 7B. Vẽ đường hành quân chiến sự & điều động tiếp viện theo đúng từng chặng cầu nối (AI & Người chơi)
     const recents = GameEngine.state.recentBattles || [];
     for (const rb of recents) {
       const fromC = GameEngine.state.cities[rb.fromId];
       const toC = GameEngine.state.cities[rb.toId];
       if (!fromC || !toC) continue;
-      const mx = (fromC.x + toC.x) / 2;
-      const my = (fromC.y + toC.y) / 2 - 16;
       const isTransfer = !!rb.isTransfer;
+      const nodeIds =
+        Array.isArray(rb.path) && rb.path.length >= 2 && rb.path.every((cid) => GameEngine.state.cities[cid])
+          ? rb.path
+          : [rb.fromId, rb.toId];
 
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(fromC.x, fromC.y);
-      ctx.quadraticCurveTo(mx, my, toC.x, toC.y);
-      ctx.strokeStyle = isTransfer ? "rgba(45, 212, 191, 0.78)" : "rgba(220, 38, 38, 0.72)";
+      for (let i = 0; i < nodeIds.length - 1; i++) {
+        const a = GameEngine.state.cities[nodeIds[i]];
+        const b = GameEngine.state.cities[nodeIds[i + 1]];
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2 - 4;
+        if (i === 0) ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(mx, my, b.x, b.y);
+      }
+      ctx.strokeStyle = isTransfer ? "rgba(45, 212, 191, 0.8)" : "rgba(220, 38, 38, 0.76)";
       ctx.lineWidth = 2.8;
       ctx.setLineDash([8, 6]);
       ctx.lineDashOffset = -this.animTick * 18;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const prog = (this.animTick * 0.45) % 1;
-      const px = (1 - prog) * (1 - prog) * fromC.x + 2 * (1 - prog) * prog * mx + prog * prog * toC.x;
-      const py = (1 - prog) * (1 - prog) * fromC.y + 2 * (1 - prog) * prog * my + prog * prog * toC.y;
-      ctx.fillStyle = isTransfer ? "#5eead4" : "#fde047";
-      ctx.beginPath();
-      ctx.arc(px, py, 4, 0, Math.PI * 2);
-      ctx.fill();
+      const segCount = Math.max(1, nodeIds.length - 1);
+      const totalProg = ((this.animTick * 0.45) % 1) * segCount;
+      const segIdx = Math.min(segCount - 1, Math.floor(totalProg));
+      const localT = totalProg - segIdx;
+      const sA = GameEngine.state.cities[nodeIds[segIdx]];
+      const sB = GameEngine.state.cities[nodeIds[segIdx + 1]];
+      if (sA && sB) {
+        const mx = (sA.x + sB.x) / 2;
+        const my = (sA.y + sB.y) / 2 - 4;
+        const px = (1 - localT) * (1 - localT) * sA.x + 2 * (1 - localT) * localT * mx + localT * localT * sB.x;
+        const py = (1 - localT) * (1 - localT) * sA.y + 2 * (1 - localT) * localT * my + localT * localT * sB.y;
+        ctx.fillStyle = isTransfer ? "#5eead4" : "#fde047";
+        ctx.beginPath();
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       const fireR = 22 + Math.sin(this.animTick * 4) * 4;
       ctx.strokeStyle = isTransfer ? "rgba(94, 234, 212, 0.75)" : "rgba(239, 68, 68, 0.78)";
@@ -1006,6 +1107,34 @@ const MapRenderer = {
       ctx.arc(toC.x, toC.y, fireR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 7B-2. Đường xem trước lộ trình cầu nối nhiều chặng khi di chuột (Hover Route Preview)
+    if (Array.isArray(this.hoveredRoutePath) && this.hoveredRoutePath.length >= 2) {
+      const rNodes = this.hoveredRoutePath.map((cid) => GameEngine.state.cities[cid]).filter(Boolean);
+      if (rNodes.length >= 2) {
+        const rType = this.hoveredRouteType;
+        const col = rType === "attack" ? "rgba(248, 113, 113, 0.92)" : rType === "transfer" ? "rgba(94, 234, 212, 0.92)" : "rgba(253, 224, 71, 0.9)";
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i < rNodes.length - 1; i++) {
+          const a = rNodes[i];
+          const b = rNodes[i + 1];
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2 - 4;
+          if (i === 0) ctx.moveTo(a.x, a.y);
+          ctx.quadraticCurveTo(mx, my, b.x, b.y);
+        }
+        ctx.strokeStyle = "rgba(24, 18, 12, 0.65)";
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([9, 5]);
+        ctx.lineDashOffset = -this.animTick * 24;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 7C. Vẽ Vòng Mục Tiêu Sáng Rực Khi Đang Ở Chế Độ Kéo Quân Đánh Nhanh (Quick March Mode)
@@ -1027,7 +1156,7 @@ const MapRenderer = {
         if (!nb) continue;
         const isAtk = tInfo.type === "attack";
         const mx = (qFrom.x + nb.x) / 2;
-        const my = (qFrom.y + nb.y) / 2 - 14;
+        const my = (qFrom.y + nb.y) / 2 - 4;
 
         ctx.save();
         ctx.beginPath();
@@ -1049,6 +1178,24 @@ const MapRenderer = {
         ctx.fill();
         ctx.stroke();
         ctx.restore();
+      }
+
+      // Vòng mục tiêu phụ (2..3 chặng nối liền) có thể nhấn trực tiếp trên bản đồ
+      if (this.quickMarch.reachableTargets) {
+        for (const rInfo of this.quickMarch.reachableTargets.values()) {
+          if ((rInfo.hops || 1) <= 1 || rInfo.hops > 3) continue;
+          const rc = GameEngine.state.cities[rInfo.id];
+          if (!rc) continue;
+          const isAtk = rInfo.type === "attack";
+          ctx.save();
+          ctx.strokeStyle = isAtk ? "rgba(248, 113, 113, 0.55)" : "rgba(94, 234, 212, 0.55)";
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(rc.x, rc.y, 24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 

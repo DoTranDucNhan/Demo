@@ -442,6 +442,7 @@ const GameUI = {
             ? `
           <button type="button" class="btn-imperial btn-xs" data-act="quick-march-city" data-city="${city.id}" title="Hoặc nhấp đúp (Double-click) trực tiếp vào thành trên bản đồ">⚡ Kéo quân</button>
           <button type="button" class="btn-jade btn-xs" data-act="quick-rally-city" data-city="${city.id}" title="Gom binh các thành lân cận (2 chặng, để lại 1.000 quân/thành)">📯 Gom binh</button>
+          ${!isHere ? `<button type="button" class="btn-wood-plaque btn-xs" data-act="move-ruler" data-city="${city.id}" title="Chúa công ngự giá tuần thú tới thành này theo cầu nối lãnh thổ">🐎 Ngự giá</button>` : ""}
         `
             : ""
         }

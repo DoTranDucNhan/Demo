@@ -121,10 +121,13 @@ Object.assign(GameEngine, {
         if (b.mode === "uprising") {
           this.state.resources.personalUnits = { ...b.attacker.units };
         } else {
+          const adjFriendly = (targetCity.links || [])
+            .map((nid) => this.state.cities[nid])
+            .find((c) => c && c.owner === "player_faction");
           const fallbackCity =
             b.fromCityId && this.state.cities[b.fromCityId]?.owner === "player_faction"
               ? this.state.cities[b.fromCityId]
-              : this.getPlayerCities()[0] || null;
+              : adjFriendly || this.getPlayerCities()[0] || null;
           if (fallbackCity) {
             const maxCap = this.getCityMaxGarrison(fallbackCity);
             let room = Math.max(0, maxCap - this.getTotalUnits(fallbackCity.units));
@@ -134,6 +137,10 @@ Object.assign(GameEngine, {
               room -= ret;
             }
             this.normalizeCityNavalUnits(fallbackCity);
+            const cmd = this.getChar(b.attacker.commanderId);
+            if (cmd && cmd.faction === "player_faction" && this.state.cities[cmd.cityId]?.owner !== "player_faction") {
+              cmd.cityId = fallbackCity.id;
+            }
           }
         }
         if (!isRetreatOrTimeout && Math.random() < 0.25) {

@@ -567,11 +567,23 @@ Object.assign(GameUI, {
             <h4>🚚 Điều Động Tiếp Viện Giữa 2 Thành</h4>
             <div class="form-row-2">
               <div class="form-group">
-                <label>Thành nhận tiếp viện:</label>
+                <label>Thành nhận tiếp viện (theo cầu nối lãnh thổ):</label>
                 <select id="sel-transfer-dst" class="ink-select">
                   ${myCities
                     .filter((c) => c.id !== fromCity.id)
-                    .map((c) => `<option value="${c.id}">${this.esc(c.name)} (${GameEngine.fmtTroops(GameEngine.getTotalUnits(c.units))})</option>`)
+                    .map((c) => ({
+                      c,
+                      path: GameEngine.getFriendlyTransitPath(fromCity.id, c.id, "player_faction", true)
+                    }))
+                    .sort((a, b) => {
+                      const ha = a.path ? a.path.length : 999;
+                      const hb = b.path ? b.path.length : 999;
+                      return ha - hb;
+                    })
+                    .map(({ c, path }) => {
+                      const hopLbl = path ? `— ${path.length - 1} chặng` : "— [Bị chia cắt]";
+                      return `<option value="${c.id}" ${!path ? "disabled" : ""}>${this.esc(c.name)} (${GameEngine.fmtTroops(GameEngine.getTotalUnits(c.units))}) ${hopLbl}</option>`;
+                    })
                     .join("")}
                 </select>
               </div>
@@ -585,6 +597,7 @@ Object.assign(GameUI, {
                 </select>
               </div>
             </div>
+            <div id="mil-transfer-preview" class="campaign-forecast-box" style="margin-bottom:6px"></div>
             <button type="button" id="btn-transfer-troops" class="btn-ink" ${myCities.length < 2 ? "disabled" : ""}>🚩 Điều Động Tiếp Viện</button>
           </div>
         </div>
@@ -684,13 +697,51 @@ Object.assign(GameUI, {
       `;
     };
 
+    const updateTransferPreview = () => {
+      const tBox = container.querySelector("#mil-transfer-preview");
+      if (!tBox) return;
+      const dstId = container.querySelector("#sel-transfer-dst")?.value;
+      const ratio = Number(container.querySelector("#sel-transfer-ratio")?.value) || 0.5;
+      const dstCity = dstId ? GameEngine.getCity(dstId) : null;
+      if (!dstCity) {
+        tBox.innerHTML = `<span style="color:var(--text-muted)">Chưa có thành nhận tiếp viện nào có cầu nối thông suốt với ${this.esc(fromCity.name)}.</span>`;
+        return;
+      }
+      const path = GameEngine.getFriendlyTransitPath(fromCity.id, dstCity.id, "player_faction", true);
+      if (!path) {
+        tBox.innerHTML = `<span style="color:#f87171">⚠️ Đường tiếp tế từ ${this.esc(fromCity.name)} tới ${this.esc(dstCity.name)} đang bị lãnh thổ địch chia cắt!</span>`;
+        return;
+      }
+      const hops = path.length - 1;
+      const maxRatio = fromTotalTroops > 200 ? Math.min(ratio, (fromTotalTroops - 200) / fromTotalTroops) : 0;
+      const dstCap = GameEngine.getCityMaxGarrison(dstCity);
+      const room = Math.max(0, dstCap - GameEngine.getTotalUnits(dstCity.units));
+      let estMove = 0;
+      for (const k of Object.keys(UNIT_TYPES)) {
+        if (k === "navy" && !dstCity.isNaval) continue;
+        estMove += Math.floor((fromCity.units[k] || 0) * maxRatio);
+      }
+      estMove = Math.min(estMove, room);
+      const foodNeed = estMove > 0 ? GameEngine.calculateMarchFoodCost(estMove, hops) : 0;
+      const routeTxt = path.map((cid) => GameEngine.getCity(cid)?.name || cid).join(" → ");
+      const activeFood = GameEngine.getActiveFood();
+      tBox.innerHTML = `
+        <div style="color:var(--text-muted);margin-bottom:3px">Tuyến vận binh (${hops} chặng): <strong style="color:var(--text-ivory)">${this.esc(routeTxt)}</strong></div>
+        <div>Dự kiến chuyển: <strong style="color:#99f6e4">${GameEngine.fmtTroops(estMove)}</strong> • Lương tiếp tế: <strong style="color:${activeFood >= foodNeed ? "#fde047" : "#f87171"}">${GameEngine.fmtFood(foodNeed)}</strong></div>
+      `;
+    };
+
     updateForecast();
     updateRallyPreview();
+    updateTransferPreview();
 
     container.querySelector("#sel-mil-city").addEventListener("change", (e) => {
       this.milFromCityId = e.target.value;
       this.renderMilitaryPage(container);
     });
+
+    container.querySelector("#sel-transfer-dst")?.addEventListener("change", updateTransferPreview);
+    container.querySelector("#sel-transfer-ratio")?.addEventListener("change", updateTransferPreview);
 
     container.querySelector("#btn-mil-open-quick-march")?.addEventListener("click", () => {
       this.switchTab("map");
@@ -803,6 +854,7 @@ Object.assign(GameUI, {
     if (btnTr) {
       btnTr.addEventListener("click", () => {
         const dstId = container.querySelector("#sel-transfer-dst")?.value;
+        if (!dstId) return this.toast("Không có thành nhận tiếp viện hợp lệ.", "crimson");
         const ratio = Number(container.querySelector("#sel-transfer-ratio")?.value) || 0.5;
         const r = GameEngine.transferCityTroops(fromCity.id, dstId, ratio);
         this.toast(r.msg, r.ok ? "jade" : "crimson");

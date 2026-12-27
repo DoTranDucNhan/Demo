@@ -740,6 +740,12 @@ Object.assign(GameUI, {
         if (r.ok) SoundEngine.playWarDrum();
         this.toast(r.msg, r.ok ? "jade" : "crimson");
         this.refreshAll();
+      } else if (act === "move-ruler") {
+        const cid = actBtn.dataset.city;
+        const r = GameEngine.moveRulerToCity(cid);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
       } else if (act === "attack-city-prompt") {
         const targetId = actBtn.dataset.city;
         const myCities = GameEngine.getPlayerCities();

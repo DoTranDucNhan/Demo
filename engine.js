@@ -1039,6 +1039,7 @@ const GameEngine = {
 
   /* ---------------- TÌM ĐƯỜNG & TIẾP TẾ LƯƠNG THẢO ---------------- */
   getShortestPath(startId, endId, allowedOwner = null) {
+    if (!this.state?.cities?.[startId] || !this.state?.cities?.[endId]) return null;
     if (startId === endId) return [startId];
     const queue = [[startId]];
     const visited = new Set([startId]);
@@ -1050,6 +1051,39 @@ const GameEngine = {
       for (const nxt of city.links) {
         if (visited.has(nxt)) continue;
         if (allowedOwner && nxt !== endId && this.state.cities[nxt]?.owner !== allowedOwner) continue;
+        const nextPath = [...path, nxt];
+        if (nxt === endId) return nextPath;
+        visited.add(nxt);
+        queue.push(nextPath);
+      }
+    }
+    return null;
+  },
+
+  /* Đường hành quân / vận lương nội bộ thông suốt qua lãnh thổ phe mình (và đồng minh còn hiệu lực Minh ước) */
+  getFriendlyTransitPath(startId, endId, factionId = "player_faction", allowAllies = true) {
+    if (!this.state?.cities?.[startId] || !this.state?.cities?.[endId]) return null;
+    if (startId === endId) return [startId];
+    const fac = this.state.factions?.[factionId];
+    const nowT = this.getTurnIndex();
+    const canPass = (cid) => {
+      const c = this.state.cities[cid];
+      if (!c) return false;
+      if (c.owner === factionId) return true;
+      if (allowAllies && fac?.allies && (fac.allies[c.owner] || 0) > nowT) return true;
+      return false;
+    };
+    if (!canPass(startId) || !canPass(endId)) return null;
+
+    const queue = [[startId]];
+    const visited = new Set([startId]);
+    while (queue.length > 0) {
+      const path = queue.shift();
+      const last = path[path.length - 1];
+      const city = this.state.cities[last];
+      if (!city) continue;
+      for (const nxt of city.links) {
+        if (visited.has(nxt) || !canPass(nxt)) continue;
         const nextPath = [...path, nxt];
         if (nxt === endId) return nextPath;
         visited.add(nxt);
@@ -1146,7 +1180,8 @@ const GameEngine = {
     if (this.state.playerLoc === targetCityId) {
       return { ok: false, msg: `Ngài hiện đang ở tại ${city.name}.` };
     }
-    const path = this.getShortestPath(this.state.playerLoc, targetCityId);
+    const oldLoc = this.state.playerLoc;
+    const path = this.getShortestPath(oldLoc, targetCityId);
     if (!path) return { ok: false, msg: "Không có đường nối tới thành này." };
     const hops = path.length - 1;
     const travelFood = Math.max(4, hops * 5 + Math.round(this.getTotalUnits(this.state.resources.personalUnits) * 0.04 * hops));
@@ -1158,9 +1193,66 @@ const GameEngine = {
     const p = this.getPlayer();
     p.cityId = targetCityId;
     p.province = city.province;
+    if (!Array.isArray(this.state.recentBattles)) this.state.recentBattles = [];
+    this.state.recentBattles.push({
+      fromId: oldLoc,
+      toId: targetCityId,
+      path,
+      color: "#eab308",
+      isTransfer: true,
+      turn: this.getTurnIndex()
+    });
     return {
       ok: true,
+      path,
       msg: `Đã hành tẩu ${hops} chặng tới ${city.name} (${this.getProvinceMeta(city.province).name}), tiêu hao ${travelFood} lương.`
+    };
+  },
+
+  /* Chúa công / Vương / Đế ngự giá tuần thú sang thành trì khác thuộc phe ta theo tuyến đường nối liền */
+  moveRulerToCity(targetCityId) {
+    const city = this.getCity(targetCityId);
+    if (!city) return { ok: false, msg: "Thành trì không tồn tại." };
+    if (this.state.playerFactionId !== "player_faction" || city.owner !== "player_faction") {
+      return { ok: false, msg: "Chỉ có thể ngự giá tuần thú tới thành trì thuộc phe ta." };
+    }
+    const oldLoc = this.state.playerLoc;
+    if (oldLoc === targetCityId) {
+      return { ok: false, msg: `Đại bản doanh của Chúa công hiện đang đặt tại ${city.name}.` };
+    }
+    const path = this.getFriendlyTransitPath(oldLoc, targetCityId, "player_faction", true);
+    if (!path) {
+      return { ok: false, msg: `Đường ngự giá từ ${this.getCity(oldLoc)?.name || "hiện tại"} tới ${city.name} đang bị lãnh thổ địch chia cắt!` };
+    }
+    const hops = path.length - 1;
+    const escortFood = Math.max(8, hops * 12);
+    if (this.getActiveFood() < escortFood) {
+      return { ok: false, msg: `Cần ${this.fmtFood(escortFood)} lương thảo hộ giá qua ${hops} chặng đường!` };
+    }
+    this.spendFood(escortFood);
+    this.state.playerLoc = targetCityId;
+    const p = this.getPlayer();
+    if (p) {
+      p.cityId = targetCityId;
+      p.province = city.province;
+    }
+    if (!Array.isArray(this.state.recentBattles)) this.state.recentBattles = [];
+    this.state.recentBattles.push({
+      fromId: oldLoc,
+      toId: targetCityId,
+      path,
+      color: "#eab308",
+      isTransfer: true,
+      turn: this.getTurnIndex()
+    });
+    const routeTxt =
+      path.length <= 4
+        ? path.map((cid) => this.getCity(cid)?.name || cid).join(" → ")
+        : `${this.getCity(oldLoc)?.name || oldLoc} → ... → ${city.name}`;
+    return {
+      ok: true,
+      path,
+      msg: `🐎 Ngự giá ${hops} chặng (${routeTxt}) tới ${city.name} (-${this.fmtFood(escortFood)} lương hộ giá)!`
     };
   },
 

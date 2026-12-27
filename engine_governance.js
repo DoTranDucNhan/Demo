@@ -1230,9 +1230,10 @@ Object.assign(GameEngine, {
     }
     const fromCity = this.getCity(fromCityId);
     const toCity = this.getCity(toCityId);
-    const path = this.getShortestPath(fromCityId, toCityId, "player_faction");
+    const ownerId = fromCity?.owner || "player_faction";
+    const path = this.getFriendlyTransitPath(fromCityId, toCityId, ownerId, true);
     if (!path) {
-      return { ok: false, msg: "Hai thành chưa có tuyến đường nối liền qua lãnh thổ phe ta!" };
+      return { ok: false, msg: "Hai thành đang bị chia cắt đường tiếp tế — chưa có cầu nối thông suốt qua lãnh thổ phe ta (hoặc đồng minh)!" };
     }
 
     const totalAvail = this.getTotalUnits(fromCity.units);
@@ -1278,7 +1279,8 @@ Object.assign(GameEngine, {
     }
     if (movedTotal <= 0) return { ok: false, msg: "Số quân điều động quá nhỏ." };
 
-    const supply = this.calculateMarchFoodCost(movedTotal, path.length - 1);
+    const hops = path.length - 1;
+    const supply = this.calculateMarchFoodCost(movedTotal, hops);
     if (this.getActiveFood() < supply) {
       // Hoàn lại nếu không đủ lương tiếp tế
       for (const k of Object.keys(UNIT_TYPES)) {
@@ -1288,7 +1290,7 @@ Object.assign(GameEngine, {
           toCity.units[k] -= m;
         }
       }
-      return { ok: false, msg: `Cần ${this.fmtFood(supply)} lương thảo tiếp tế cho ${path.length - 1} chặng hành quân!` };
+      return { ok: false, msg: `Cần ${this.fmtFood(supply)} lương thảo tiếp tế cho ${hops} chặng hành quân!` };
     }
     this.spendFood(supply);
 
@@ -1296,15 +1298,19 @@ Object.assign(GameEngine, {
     this.state.recentBattles.push({
       fromId: fromCityId,
       toId: toCityId,
+      path,
       color: "#2dd4bf",
       isTransfer: true,
       turn: this.getTurnIndex()
     });
 
+    const hopTag = hops > 1 ? ` (${hops} chặng)` : "";
     return {
       ok: true,
       movedTotal,
-      msg: `🚚 Đã điều động ${this.fmtTroops(movedTotal)} từ ${fromCity.name} sang ${toCity.name} (-${this.fmtFood(supply)} tiếp tế).`
+      hops,
+      path,
+      msg: `🚚 Đã điều động ${this.fmtTroops(movedTotal)} từ ${fromCity.name} sang ${toCity.name}${hopTag} (-${this.fmtFood(supply)} tiếp tế).`
     };
   },
 
@@ -1423,9 +1429,11 @@ Object.assign(GameEngine, {
           targetCity.units[k] = (targetCity.units[k] || 0) + cnt;
         }
       }
+      const rPath = this.getFriendlyTransitPath(item.city.id, targetCityId, "player_faction", false) || [item.city.id, targetCityId];
       this.state.recentBattles.push({
         fromId: item.city.id,
         toId: targetCityId,
+        path: rPath,
         color: "#2dd4bf",
         isTransfer: true,
         turn: this.getTurnIndex()
@@ -1580,6 +1588,7 @@ Object.assign(GameEngine, {
     this.state.recentBattles.push({
       fromId: fromCityId,
       toId: targetCityId,
+      path,
       color: this.state.factions.player_faction?.color || "#b91c1c",
       turn: this.getTurnIndex()
     });

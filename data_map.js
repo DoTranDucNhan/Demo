@@ -589,7 +589,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["ho_lao_quan", "ham_coc_quan", "ha_noi", "hoang_nong", "dinh_xuyen"]
+    links: ["ham_coc_quan", "ha_noi", "ho_lao_quan", "bac_vong_pha"]
   },
   {
     id: "truong_an",
@@ -601,7 +601,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["dong_quan", "phu_phong", "phung_duc", "kinh_trieu", "vu_quan"]
+    links: ["phu_phong", "dong_quan", "kinh_trieu", "bao_tich"]
   },
   {
     id: "ho_lao_quan",
@@ -613,7 +613,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: true,
     isNaval: false,
-    links: ["lac_duong", "tran_luu", "quan_do", "dinh_xuyen"]
+    links: ["ho_quan", "nghiep_thanh", "o_sao", "dinh_xuyen", "bach_ma", "lac_duong", "ha_noi"]
   },
   {
     id: "ham_coc_quan",
@@ -625,7 +625,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: true,
     isNaval: false,
-    links: ["lac_duong", "hoang_nong", "dong_quan"]
+    links: ["ha_dong", "ha_noi", "lac_duong", "hoang_nong"]
   },
   {
     id: "dong_quan",
@@ -637,7 +637,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: true,
     isNaval: false,
-    links: ["truong_an", "ham_coc_quan", "ha_dong", "phung_duc"]
+    links: ["phung_duc", "hoang_nong", "kinh_trieu", "truong_an"]
   },
   {
     id: "vu_quan",
@@ -649,7 +649,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: true,
     isNaval: false,
-    links: ["truong_an", "kinh_trieu", "nam_duong", "thuong_dung"]
+    links: ["kinh_trieu", "hoang_nong", "thuong_dung"]
   },
   {
     id: "ha_noi",
@@ -661,7 +661,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["lac_duong", "ha_dong", "thuong_dang", "nghiep_thanh", "bach_ma"]
+    links: ["ha_dong", "ho_quan", "ho_lao_quan", "lac_duong", "ham_coc_quan"]
   },
   {
     id: "ha_dong",
@@ -673,7 +673,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["dong_quan", "ha_noi", "tay_ha", "thuong_dang"]
+    links: ["tay_ha", "ha_noi", "ham_coc_quan"]
   },
   {
     id: "hoang_nong",
@@ -685,7 +685,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["lac_duong", "ham_coc_quan", "vu_quan", "nam_duong"]
+    links: ["dong_quan", "ham_coc_quan", "bac_vong_pha", "nam_duong", "vu_quan"]
   },
   {
     id: "phu_phong",
@@ -697,7 +697,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["truong_an", "tran_thuong", "an_dinh"]
+    links: ["nhai_dinh", "an_dinh", "truong_an", "bao_tich", "tran_thuong"]
   },
   {
     id: "phung_duc",
@@ -709,7 +709,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["truong_an", "dong_quan", "an_dinh", "tay_ha"]
+    links: ["tay_ha", "dong_quan", "an_dinh"]
   },
   {
     id: "kinh_trieu",
@@ -721,7 +721,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["truong_an", "vu_quan", "bao_tich"]
+    links: ["truong_an", "dong_quan", "vu_quan"]
   },
 
   /* -------------------- 2. DỰ CHÂU (9 thành/huyện) -------------------- */
@@ -735,7 +735,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["dinh_xuyen", "tran_luu", "tran_quan", "nhu_nam", "nam_duong"]
+    links: ["quan_do", "dinh_xuyen", "tran_luu", "tran_quan", "nhu_nam", "tan_da"]
   },
   {
     id: "nhu_nam",
@@ -747,7 +747,7 @@ const CITIES_DATA = [
     owner: "vien_thuat",
     isPass: false,
     isNaval: false,
-    links: ["hua_xuong", "tran_quan", "tan_thai", "nhu_am", "tan_da", "giang_ha"]
+    links: ["tan_da", "hua_xuong", "tran_quan", "tan_thai", "giang_ha"]
   },
   {
     id: "dinh_xuyen",
@@ -759,7 +759,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["lac_duong", "ho_lao_quan", "hua_xuong", "nam_duong"]
+    links: ["bach_ma", "ho_lao_quan", "o_sao", "boc_duong", "dien_tan", "tran_luu", "hua_xuong", "quan_do"]
   },
   {
     id: "tran_quan",
@@ -771,7 +771,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["hua_xuong", "tran_luu", "tieu_quan", "nhu_nam"]
+    links: ["hua_xuong", "tran_luu", "tieu_quan", "nhu_am", "tan_thai", "nhu_nam"]
   },
   {
     id: "tieu_quan",
@@ -783,7 +783,7 @@ const CITIES_DATA = [
     owner: "tao_thao",
     isPass: false,
     isNaval: false,
-    links: ["tran_quan", "luong_quoc", "banh_thanh", "tho_xuan", "nhu_am"]
+    links: ["tran_luu", "luong_quoc", "banh_thanh", "nhu_am", "tran_quan"]
   },
   {
     id: "luong_quoc",
@@ -795,7 +795,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["tran_luu", "son_duong", "tieu_quan", "tieu_bai"]
+    links: ["dien_tan", "son_duong", "tieu_bai", "banh_thanh", "tieu_quan"]
   },
   {
     id: "lo_quan",
@@ -807,7 +807,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["nhiem_thanh", "thai_son", "tieu_bai", "lang_gia"]
+    links: ["thai_son", "lam_truy", "bac_hai", "lang_gia", "dam_huyen", "nhiem_thanh"]
   },
   {
     id: "tan_thai",
@@ -819,7 +819,7 @@ const CITIES_DATA = [
     owner: "vien_thuat",
     isPass: false,
     isNaval: false,
-    links: ["nhu_nam", "giang_ha", "tan_da"]
+    links: ["nhu_nam", "tran_quan", "nhu_am", "lu_giang", "giang_ha"]
   },
   {
     id: "nhu_am",
@@ -831,7 +831,7 @@ const CITIES_DATA = [
     owner: "vien_thuat",
     isPass: false,
     isNaval: false,
-    links: ["nhu_nam", "tieu_quan", "tho_xuan"]
+    links: ["tran_quan", "tieu_quan", "banh_thanh", "tho_xuan", "tan_thai"]
   },
 
   /* -------------------- 3. DUYỆN CHÂU (10 thành/ải) -------------------- */
@@ -845,7 +845,7 @@ const CITIES_DATA = [
     owner: "tao_thao",
     isPass: false,
     isNaval: false,
-    links: ["ho_lao_quan", "quan_do", "dien_tan", "boc_duong", "luong_quoc", "tran_quan", "hua_xuong"]
+    links: ["dinh_xuyen", "dien_tan", "tieu_quan", "tran_quan", "hua_xuong"]
   },
   {
     id: "boc_duong",
@@ -857,7 +857,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["bach_ma", "dien_tan", "tran_luu", "dong_quan_dc", "son_duong", "thanh_ha"]
+    links: ["trieu_quoc", "dong_quan_dc", "son_duong", "dien_tan", "dinh_xuyen", "o_sao"]
   },
   {
     id: "quan_do",
@@ -869,7 +869,7 @@ const CITIES_DATA = [
     owner: "tao_thao",
     isPass: true,
     isNaval: false,
-    links: ["ho_lao_quan", "tran_luu", "dien_tan", "bach_ma"]
+    links: ["bach_ma", "dinh_xuyen", "hua_xuong"]
   },
   {
     id: "bach_ma",
@@ -881,7 +881,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["ha_noi", "quan_do", "dien_tan", "boc_duong", "nghiep_thanh"]
+    links: ["ho_lao_quan", "dinh_xuyen", "quan_do"]
   },
   {
     id: "dien_tan",
@@ -893,7 +893,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["ha_noi", "bach_ma", "quan_do", "tran_luu", "boc_duong"]
+    links: ["dinh_xuyen", "boc_duong", "son_duong", "luong_quoc", "tran_luu"]
   },
   {
     id: "dong_quan_dc",
@@ -905,7 +905,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["boc_duong", "te_bac", "binh_nguyen", "thanh_ha"]
+    links: ["trieu_quoc", "gioi_kieu", "thanh_ha", "te_bac", "boc_duong"]
   },
   {
     id: "son_duong",
@@ -917,7 +917,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["boc_duong", "luong_quoc", "nhiem_thanh"]
+    links: ["boc_duong", "te_bac", "nhiem_thanh", "tieu_bai", "luong_quoc", "dien_tan"]
   },
   {
     id: "nhiem_thanh",
@@ -929,7 +929,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["son_duong", "te_bac", "lo_quan"]
+    links: ["te_bac", "lo_quan", "dam_huyen", "tieu_bai", "son_duong"]
   },
   {
     id: "te_bac",
@@ -941,7 +941,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["dong_quan_dc", "nhiem_thanh", "thai_son", "binh_nguyen"]
+    links: ["dong_quan_dc", "thanh_ha", "thai_son", "nhiem_thanh", "son_duong"]
   },
   {
     id: "thai_son",
@@ -953,7 +953,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["te_bac", "lo_quan", "lam_truy", "lang_gia"]
+    links: ["thanh_ha", "te_quoc", "lam_truy", "lo_quan", "te_bac"]
   },
 
   /* -------------------- 4. KÝ CHÂU (11 thành/ải) -------------------- */
@@ -967,7 +967,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["ha_noi", "bach_ma", "ho_quan", "trieu_quoc", "o_sao", "thanh_ha"]
+    links: ["thuong_dang", "cu_loc", "trieu_quoc", "o_sao", "ho_lao_quan", "ho_quan"]
   },
   {
     id: "nam_pi",
@@ -979,7 +979,7 @@ const CITIES_DATA = [
     owner: "vien_thieu",
     isPass: false,
     isNaval: false,
-    links: ["ha_gian", "gioi_kieu", "tin_do", "binh_nguyen", "nhac_an"]
+    links: ["ha_gian", "bac_binh", "nhac_an", "te_quoc", "binh_nguyen"]
   },
   {
     id: "o_sao",
@@ -991,7 +991,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: true,
     isNaval: false,
-    links: ["nghiep_thanh", "bach_ma", "thanh_ha"]
+    links: ["ho_lao_quan", "nghiep_thanh", "boc_duong", "dinh_xuyen"]
   },
   {
     id: "thanh_ha",
@@ -1003,7 +1003,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["nghiep_thanh", "o_sao", "tin_do", "binh_nguyen", "dong_quan_dc", "boc_duong"]
+    links: ["gioi_kieu", "binh_nguyen", "te_quoc", "thai_son", "te_bac", "dong_quan_dc"]
   },
   {
     id: "tin_do",
@@ -1015,7 +1015,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["cu_loc", "thanh_ha", "nam_pi", "ha_gian"]
+    links: ["trung_son", "ha_gian", "binh_nguyen", "gioi_kieu", "cu_loc", "thuong_son"]
   },
   {
     id: "cu_loc",
@@ -1027,7 +1027,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["trieu_quoc", "thuong_son", "tin_do"]
+    links: ["thuong_son", "tin_do", "gioi_kieu", "trieu_quoc", "nghiep_thanh"]
   },
   {
     id: "trieu_quoc",
@@ -1039,7 +1039,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["nghiep_thanh", "cu_loc", "thuong_son"]
+    links: ["cu_loc", "gioi_kieu", "dong_quan_dc", "boc_duong", "nghiep_thanh"]
   },
   {
     id: "thuong_son",
@@ -1051,7 +1051,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["trieu_quoc", "cu_loc", "trung_son", "tan_duong"]
+    links: ["nhan_mon_quan", "trung_son", "tin_do", "cu_loc", "tan_duong"]
   },
   {
     id: "trung_son",
@@ -1063,7 +1063,7 @@ const CITIES_DATA = [
     owner: "han_phuc",
     isPass: false,
     isNaval: false,
-    links: ["thuong_son", "ha_gian", "trac_quan", "dai_quan"]
+    links: ["nhan_mon_quan", "dai_quan", "trac_quan", "ha_gian", "tin_do", "thuong_son"]
   },
   {
     id: "ha_gian",
@@ -1075,7 +1075,7 @@ const CITIES_DATA = [
     owner: "vien_thieu",
     isPass: false,
     isNaval: false,
-    links: ["trung_son", "tin_do", "nam_pi", "gioi_kieu", "trac_quan"]
+    links: ["trac_quan", "ke_thanh", "nam_pi", "binh_nguyen", "tin_do", "trung_son"]
   },
   {
     id: "gioi_kieu",
@@ -1087,7 +1087,7 @@ const CITIES_DATA = [
     owner: "vien_thieu",
     isPass: true,
     isNaval: false,
-    links: ["ha_gian", "nam_pi", "bac_binh", "trac_quan"]
+    links: ["cu_loc", "tin_do", "binh_nguyen", "thanh_ha", "dong_quan_dc", "trieu_quoc"]
   },
 
   /* -------------------- 5. THANH CHÂU (8 thành) -------------------- */
@@ -1101,7 +1101,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["binh_nguyen", "nhac_an", "te_quoc", "bac_hai", "thai_son"]
+    links: ["te_quoc", "nhac_an", "dong_lai", "bac_hai", "lo_quan", "thai_son"]
   },
   {
     id: "bac_hai",
@@ -1113,7 +1113,7 @@ const CITIES_DATA = [
     owner: "khong_dung",
     isPass: false,
     isNaval: true,
-    links: ["lam_truy", "dong_lai", "tuc_mac", "lang_gia"]
+    links: ["lam_truy", "dong_lai", "tuc_mac", "lang_gia", "lo_quan"]
   },
   {
     id: "binh_nguyen",
@@ -1125,7 +1125,7 @@ const CITIES_DATA = [
     owner: "luu_bi",
     isPass: false,
     isNaval: false,
-    links: ["nam_pi", "thanh_ha", "dong_quan_dc", "te_bac", "nhac_an", "lam_truy"]
+    links: ["tin_do", "ha_gian", "nam_pi", "te_quoc", "thanh_ha", "gioi_kieu"]
   },
   {
     id: "nhac_an",
@@ -1137,7 +1137,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["nam_pi", "binh_nguyen", "lam_truy"]
+    links: ["nam_pi", "lam_truy", "te_quoc"]
   },
   {
     id: "te_quoc",
@@ -1149,7 +1149,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["lam_truy", "thai_son"]
+    links: ["binh_nguyen", "nam_pi", "nhac_an", "lam_truy", "thai_son", "thanh_ha"]
   },
   {
     id: "dong_lai",
@@ -1161,7 +1161,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["bac_hai", "bong_lai", "tuc_mac"]
+    links: ["bong_lai", "tuc_mac", "bac_hai", "lam_truy"]
   },
   {
     id: "bong_lai",
@@ -1173,7 +1173,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["dong_lai"]
+    links: ["tuc_mac", "dong_lai"]
   },
   {
     id: "tuc_mac",
@@ -1185,7 +1185,7 @@ const CITIES_DATA = [
     owner: "khong_dung",
     isPass: false,
     isNaval: true,
-    links: ["bac_hai", "dong_lai", "dong_hai"]
+    links: ["dong_lai", "bong_lai", "bac_hai"]
   },
 
   /* -------------------- 6. TỪ CHÂU (9 thành) -------------------- */
@@ -1199,7 +1199,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["banh_thanh", "dong_hai", "hoai_am", "huu_thai"]
+    links: ["tieu_bai", "dam_huyen", "dong_hai", "hoai_am", "huu_thai", "banh_thanh"]
   },
   {
     id: "banh_thanh",
@@ -1211,7 +1211,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["tieu_bai", "tieu_quan", "ha_bi", "huu_thai"]
+    links: ["luong_quoc", "tieu_bai", "ha_bi", "huu_thai", "tho_xuan", "nhu_am", "tieu_quan"]
   },
   {
     id: "tieu_bai",
@@ -1223,7 +1223,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["luong_quoc", "lo_quan", "banh_thanh"]
+    links: ["son_duong", "nhiem_thanh", "dam_huyen", "ha_bi", "banh_thanh", "luong_quoc"]
   },
   {
     id: "lang_gia",
@@ -1235,7 +1235,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["thai_son", "lo_quan", "bac_hai", "dong_hai", "dam_huyen"]
+    links: ["lo_quan", "bac_hai", "dong_hai", "dam_huyen"]
   },
   {
     id: "dong_hai",
@@ -1247,7 +1247,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: true,
-    links: ["tuc_mac", "lang_gia", "dam_huyen", "ha_bi", "hoai_am"]
+    links: ["dam_huyen", "lang_gia", "hoai_am", "ha_bi"]
   },
   {
     id: "dam_huyen",
@@ -1259,7 +1259,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["lang_gia", "dong_hai", "ha_bi"]
+    links: ["nhiem_thanh", "lo_quan", "lang_gia", "dong_hai", "ha_bi", "tieu_bai"]
   },
   {
     id: "hoai_am",
@@ -1283,7 +1283,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: false,
-    links: ["banh_thanh", "ha_bi", "hoai_am", "tho_xuan", "quang_lang"]
+    links: ["banh_thanh", "ha_bi", "hoai_am", "quang_lang", "kien_nghiep", "tho_xuan"]
   },
   {
     id: "quang_lang",
@@ -1295,7 +1295,7 @@ const CITIES_DATA = [
     owner: "dao_khiem",
     isPass: false,
     isNaval: true,
-    links: ["hoai_am", "huu_thai", "kien_nghiep", "khuc_a", "nhu_tu_khau"]
+    links: ["huu_thai", "hoai_am", "khuc_a", "kien_nghiep"]
   },
 
   /* -------------------- 7. U CHÂU (10 thành/ải) -------------------- */
@@ -1309,7 +1309,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["cu_dung_quan", "trac_quan", "ngu_duong", "bac_binh"]
+    links: ["thuong_coc", "cu_dung_quan", "ngu_duong", "bac_binh", "ha_gian", "trac_quan"]
   },
   {
     id: "bac_binh",
@@ -1321,7 +1321,7 @@ const CITIES_DATA = [
     owner: "cong_ton_toan",
     isPass: false,
     isNaval: false,
-    links: ["ke_thanh", "ngu_duong", "gioi_kieu", "lieu_tay", "son_hai_quan"]
+    links: ["ngu_duong", "son_hai_quan", "nam_pi", "ke_thanh"]
   },
   {
     id: "trac_quan",
@@ -1333,7 +1333,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["ke_thanh", "trung_son", "ha_gian", "gioi_kieu"]
+    links: ["dai_quan", "thuong_coc", "ke_thanh", "ha_gian", "trung_son"]
   },
   {
     id: "cu_dung_quan",
@@ -1345,7 +1345,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["ke_thanh", "thuong_coc", "dai_quan"]
+    links: ["ngu_duong", "ke_thanh", "thuong_coc"]
   },
   {
     id: "thuong_coc",
@@ -1357,7 +1357,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["cu_dung_quan", "dai_quan", "ngu_duong"]
+    links: ["cu_dung_quan", "ke_thanh", "trac_quan", "dai_quan"]
   },
   {
     id: "dai_quan",
@@ -1369,7 +1369,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["cu_dung_quan", "thuong_coc", "trung_son", "nhan_mon"]
+    links: ["dinh_tuong", "thuong_coc", "trac_quan", "trung_son", "nhan_mon_quan"]
   },
   {
     id: "ngu_duong",
@@ -1381,7 +1381,7 @@ const CITIES_DATA = [
     owner: "cong_ton_toan",
     isPass: false,
     isNaval: false,
-    links: ["thuong_coc", "ke_thanh", "bac_binh", "lieu_tay"]
+    links: ["cu_dung_quan", "bac_binh", "ke_thanh"]
   },
   {
     id: "lieu_tay",
@@ -1393,7 +1393,7 @@ const CITIES_DATA = [
     owner: "cong_ton_toan",
     isPass: false,
     isNaval: false,
-    links: ["ngu_duong", "bac_binh", "son_hai_quan"]
+    links: ["lieu_dong", "son_hai_quan"]
   },
   {
     id: "son_hai_quan",
@@ -1405,7 +1405,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: true,
-    links: ["bac_binh", "lieu_tay", "lieu_dong"]
+    links: ["lieu_tay", "bac_binh"]
   },
   {
     id: "lieu_dong",
@@ -1417,7 +1417,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["son_hai_quan"]
+    links: ["lieu_tay"]
   },
 
   /* -------------------- 8. TINH CHÂU (9 thành/ải) -------------------- */
@@ -1431,7 +1431,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["nhan_mon_quan", "dinh_tuong", "tay_ha", "thuong_dang", "thuong_son"]
+    links: ["ngu_nguyen", "nhan_mon", "nhan_mon_quan", "thuong_son", "thuong_dang", "tay_ha"]
   },
   {
     id: "thuong_dang",
@@ -1443,7 +1443,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["tan_duong", "ho_quan", "ha_noi", "ha_dong"]
+    links: ["tay_ha", "tan_duong", "nghiep_thanh", "ho_quan"]
   },
   {
     id: "ho_quan",
@@ -1455,7 +1455,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["thuong_dang", "nghiep_thanh"]
+    links: ["tay_ha", "thuong_dang", "nghiep_thanh", "ho_lao_quan", "ha_noi"]
   },
   {
     id: "tay_ha",
@@ -1467,7 +1467,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["tan_duong", "ha_dong", "phung_duc", "ngu_nguyen"]
+    links: ["tan_duong", "thuong_dang", "ho_quan", "ha_dong", "phung_duc"]
   },
   {
     id: "dinh_tuong",
@@ -1479,7 +1479,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["tan_duong", "nhan_mon", "van_trung"]
+    links: ["dai_quan", "nhan_mon", "van_trung"]
   },
   {
     id: "nhan_mon",
@@ -1491,7 +1491,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["dinh_tuong", "nhan_mon_quan", "dai_quan", "van_trung"]
+    links: ["van_trung", "dinh_tuong", "nhan_mon_quan", "tan_duong"]
   },
   {
     id: "nhan_mon_quan",
@@ -1503,7 +1503,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: false,
-    links: ["tan_duong", "nhan_mon"]
+    links: ["nhan_mon", "dai_quan", "trung_son", "thuong_son", "tan_duong"]
   },
   {
     id: "van_trung",
@@ -1515,7 +1515,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["dinh_tuong", "nhan_mon", "ngu_nguyen"]
+    links: ["ngu_nguyen", "dinh_tuong", "nhan_mon"]
   },
   {
     id: "ngu_nguyen",
@@ -1527,7 +1527,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["van_trung", "tay_ha", "vu_uy"]
+    links: ["van_trung", "tan_duong"]
   },
 
   /* -------------------- 9. LƯƠNG CHÂU (12 thành/ải) -------------------- */
@@ -1541,7 +1541,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["truong_dich", "kim_thanh", "an_dinh", "ngu_nguyen"]
+    links: ["truong_dich", "kim_thanh", "tay_binh"]
   },
   {
     id: "thien_thuy",
@@ -1553,7 +1553,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["kim_thanh", "an_dinh", "nhai_dinh", "ky_son", "tran_thuong"]
+    links: ["kim_thanh", "nhai_dinh", "tran_thuong", "ky_son"]
   },
   {
     id: "kim_thanh",
@@ -1565,7 +1565,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["vu_uy", "tay_binh", "thien_thuy", "an_dinh"]
+    links: ["tay_binh", "vu_uy", "thien_thuy"]
   },
   {
     id: "tay_binh",
@@ -1577,7 +1577,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["kim_thanh", "truong_dich"]
+    links: ["vu_uy", "kim_thanh"]
   },
   {
     id: "truong_dich",
@@ -1589,7 +1589,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["vu_uy", "tay_binh", "tuu_tuyen"]
+    links: ["tuu_tuyen", "vu_uy"]
   },
   {
     id: "tuu_tuyen",
@@ -1601,7 +1601,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: false,
     isNaval: false,
-    links: ["truong_dich", "don_hoang"]
+    links: ["don_hoang", "truong_dich"]
   },
   {
     id: "don_hoang",
@@ -1625,7 +1625,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: false,
     isNaval: false,
-    links: ["vu_uy", "kim_thanh", "thien_thuy", "phu_phong", "phung_duc"]
+    links: ["phung_duc", "phu_phong", "nhai_dinh"]
   },
   {
     id: "nhai_dinh",
@@ -1637,7 +1637,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: true,
     isNaval: false,
-    links: ["thien_thuy", "tran_thuong"]
+    links: ["an_dinh", "phu_phong", "tran_thuong", "thien_thuy"]
   },
   {
     id: "tran_thuong",
@@ -1649,7 +1649,7 @@ const CITIES_DATA = [
     owner: "dong_trac",
     isPass: true,
     isNaval: false,
-    links: ["phu_phong", "nhai_dinh", "thien_thuy", "bao_tich"]
+    links: ["thien_thuy", "nhai_dinh", "phu_phong", "bao_tich", "duong_binh_quan"]
   },
   {
     id: "ky_son",
@@ -1661,7 +1661,7 @@ const CITIES_DATA = [
     owner: "ma_dang",
     isPass: true,
     isNaval: false,
-    links: ["thien_thuy", "vu_do", "duong_binh_quan"]
+    links: ["thien_thuy", "duong_binh_quan", "kiem_cac", "vu_do"]
   },
   {
     id: "vu_do",
@@ -1673,7 +1673,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["ky_son", "duong_binh_quan", "kiem_cac"]
+    links: ["ky_son", "kiem_cac"]
   },
 
   /* -------------------- 10. ÍCH CHÂU (15 thành/ải) -------------------- */
@@ -1687,7 +1687,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["mien_truc_quan", "quang_han", "gia_man", "viet_tuan", "giang_chau"]
+    links: ["mien_truc_quan", "quang_han", "viet_tuan"]
   },
   {
     id: "han_trung",
@@ -1699,7 +1699,7 @@ const CITIES_DATA = [
     owner: "truong_lo",
     isPass: false,
     isNaval: false,
-    links: ["bao_tich", "duong_binh_quan", "dinh_quan_son", "thuong_dung", "ba_tay"]
+    links: ["duong_binh_quan", "bao_tich", "thuong_dung", "dinh_quan_son"]
   },
   {
     id: "bao_tich",
@@ -1711,7 +1711,7 @@ const CITIES_DATA = [
     owner: "truong_lo",
     isPass: true,
     isNaval: false,
-    links: ["tran_thuong", "kinh_trieu", "han_trung"]
+    links: ["tran_thuong", "phu_phong", "truong_an", "han_trung", "duong_binh_quan"]
   },
   {
     id: "duong_binh_quan",
@@ -1723,7 +1723,7 @@ const CITIES_DATA = [
     owner: "truong_lo",
     isPass: true,
     isNaval: false,
-    links: ["ky_son", "vu_do", "han_trung", "dinh_quan_son"]
+    links: ["ky_son", "tran_thuong", "bao_tich", "han_trung", "dinh_quan_son", "kiem_cac"]
   },
   {
     id: "dinh_quan_son",
@@ -1747,7 +1747,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: true,
     isNaval: false,
-    links: ["vu_do", "dinh_quan_son", "tu_dong"]
+    links: ["vu_do", "ky_son", "duong_binh_quan", "dinh_quan_son", "tu_dong"]
   },
   {
     id: "tu_dong",
@@ -1759,7 +1759,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["kiem_cac", "mien_truc_quan", "ba_tay"]
+    links: ["kiem_cac", "ba_tay", "quang_han", "mien_truc_quan"]
   },
   {
     id: "mien_truc_quan",
@@ -1771,7 +1771,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: true,
     isNaval: false,
-    links: ["tu_dong", "thanh_do", "quang_han"]
+    links: ["tu_dong", "quang_han", "thanh_do"]
   },
   {
     id: "quang_han",
@@ -1783,7 +1783,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["mien_truc_quan", "thanh_do", "ba_tay", "giang_chau"]
+    links: ["mien_truc_quan", "tu_dong", "giang_chau", "thanh_do"]
   },
   {
     id: "ba_tay",
@@ -1795,7 +1795,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["han_trung", "tu_dong", "quang_han", "giang_chau"]
+    links: ["tu_dong", "vinh_an", "giang_chau"]
   },
   {
     id: "giang_chau",
@@ -1807,7 +1807,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: true,
-    links: ["thanh_do", "quang_han", "ba_tay", "vinh_an", "gia_man"]
+    links: ["quang_han", "ba_tay", "vinh_an", "gia_man", "kien_ninh"]
   },
   {
     id: "vinh_an",
@@ -1819,7 +1819,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: true,
     isNaval: true,
-    links: ["giang_chau", "giang_lang", "phong_lang"]
+    links: ["ba_tay", "thuong_dung", "phong_lang", "mach_thanh", "gia_man", "giang_chau"]
   },
   {
     id: "thuong_dung",
@@ -1831,7 +1831,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["han_trung", "vu_quan", "nam_duong", "phong_lang", "tuong_duong"]
+    links: ["han_trung", "vu_quan", "phong_lang", "vinh_an"]
   },
   {
     id: "gia_man",
@@ -1843,7 +1843,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["thanh_do", "giang_chau", "kien_ninh", "vu_lang"]
+    links: ["vinh_an", "giang_chau"]
   },
   {
     id: "viet_tuan",
@@ -1855,7 +1855,7 @@ const CITIES_DATA = [
     owner: "luu_yen",
     isPass: false,
     isNaval: false,
-    links: ["thanh_do", "kien_ninh"]
+    links: ["thanh_do", "kien_ninh", "van_nam"]
   },
   {
     id: "kien_ninh",
@@ -1867,7 +1867,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["viet_tuan", "gia_man", "van_nam", "uat_lam"]
+    links: ["van_nam", "viet_tuan", "giang_chau", "giao_chi"]
   },
   {
     id: "van_nam",
@@ -1879,7 +1879,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["kien_ninh", "giao_chi"]
+    links: ["viet_tuan", "kien_ninh"]
   },
 
   /* -------------------- 11. KINH CHÂU (14 thành/ải) -------------------- */
@@ -1893,7 +1893,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: false,
     isNaval: true,
-    links: ["tan_da", "bac_vong_pha", "thuong_dung", "phong_lang", "mach_thanh", "giang_ha"]
+    links: ["phong_lang", "nam_duong", "tan_da", "giang_ha", "mach_thanh"]
   },
   {
     id: "giang_lang",
@@ -1905,7 +1905,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: false,
     isNaval: true,
-    links: ["mach_thanh", "vinh_an", "hoa_dung", "vu_lang", "truong_sa"]
+    links: ["mach_thanh", "xich_bich", "hoa_dung", "vu_lang"]
   },
   {
     id: "nam_duong",
@@ -1917,7 +1917,7 @@ const CITIES_DATA = [
     owner: "vien_thuat",
     isPass: false,
     isNaval: false,
-    links: ["vu_quan", "hoang_nong", "dinh_xuyen", "hua_xuong", "bac_vong_pha", "tan_da", "thuong_dung"]
+    links: ["hoang_nong", "bac_vong_pha", "tan_da", "tuong_duong", "phong_lang"]
   },
   {
     id: "bac_vong_pha",
@@ -1929,7 +1929,7 @@ const CITIES_DATA = [
     owner: "vien_thuat",
     isPass: true,
     isNaval: false,
-    links: ["nam_duong", "tan_da", "tuong_duong"]
+    links: ["hoang_nong", "lac_duong", "tan_da", "nam_duong"]
   },
   {
     id: "tan_da",
@@ -1941,7 +1941,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: false,
     isNaval: false,
-    links: ["nam_duong", "bac_vong_pha", "tuong_duong", "nhu_nam", "tan_thai"]
+    links: ["nam_duong", "bac_vong_pha", "hua_xuong", "nhu_nam", "tuong_duong"]
   },
   {
     id: "phong_lang",
@@ -1953,7 +1953,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: true,
     isNaval: false,
-    links: ["thuong_dung", "tuong_duong", "vinh_an"]
+    links: ["thuong_dung", "nam_duong", "tuong_duong", "mach_thanh", "vinh_an"]
   },
   {
     id: "mach_thanh",
@@ -1965,7 +1965,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: true,
     isNaval: false,
-    links: ["tuong_duong", "giang_lang", "hoa_dung"]
+    links: ["vinh_an", "phong_lang", "tuong_duong", "giang_lang"]
   },
   {
     id: "hoa_dung",
@@ -1977,7 +1977,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: true,
     isNaval: true,
-    links: ["giang_lang", "mach_thanh", "xich_bich", "giang_ha"]
+    links: ["giang_lang", "xich_bich", "truong_sa", "vu_lang"]
   },
   {
     id: "giang_ha",
@@ -1989,7 +1989,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: false,
     isNaval: true,
-    links: ["tuong_duong", "tan_thai", "nhu_nam", "lu_giang", "xich_bich", "hoa_dung"]
+    links: ["tuong_duong", "nhu_nam", "tan_thai", "lu_giang", "sai_tang", "xich_bich"]
   },
   {
     id: "xich_bich",
@@ -2001,7 +2001,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: true,
     isNaval: true,
-    links: ["hoa_dung", "giang_ha", "sai_tang", "truong_sa"]
+    links: ["giang_lang", "giang_ha", "sai_tang", "du_chuong", "hoa_dung"]
   },
   {
     id: "truong_sa",
@@ -2013,7 +2013,7 @@ const CITIES_DATA = [
     owner: "ton_kien",
     isPass: false,
     isNaval: true,
-    links: ["giang_lang", "xich_bich", "vu_lang", "linh_lang", "que_duong", "du_chuong"]
+    links: ["vu_lang", "hoa_dung", "du_chuong", "que_duong", "linh_lang"]
   },
   {
     id: "vu_lang",
@@ -2025,7 +2025,7 @@ const CITIES_DATA = [
     owner: "luu_bieu",
     isPass: false,
     isNaval: false,
-    links: ["giang_lang", "gia_man", "truong_sa", "linh_lang"]
+    links: ["giang_lang", "hoa_dung", "truong_sa"]
   },
   {
     id: "linh_lang",
@@ -2037,7 +2037,7 @@ const CITIES_DATA = [
     owner: "ton_kien",
     isPass: false,
     isNaval: false,
-    links: ["vu_lang", "truong_sa", "que_duong", "thuong_ngo"]
+    links: ["truong_sa", "que_duong", "thuong_ngo"]
   },
   {
     id: "que_duong",
@@ -2049,7 +2049,7 @@ const CITIES_DATA = [
     owner: "ton_kien",
     isPass: false,
     isNaval: false,
-    links: ["truong_sa", "linh_lang", "du_chuong", "phien_ngung"]
+    links: ["linh_lang", "truong_sa", "phien_ngung", "thuong_ngo"]
   },
 
   /* -------------------- 12. DƯƠNG CHÂU (13 thành/ải) -------------------- */
@@ -2063,7 +2063,7 @@ const CITIES_DATA = [
     owner: "luu_do",
     isPass: false,
     isNaval: true,
-    links: ["quang_lang", "nhu_tu_khau", "dan_duong", "khuc_a"]
+    links: ["tho_xuan", "huu_thai", "quang_lang", "khuc_a", "dan_duong", "nhu_tu_khau"]
   },
   {
     id: "tho_xuan",
@@ -2075,7 +2075,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["tieu_quan", "nhu_am", "huu_thai", "hop_phi", "lu_giang"]
+    links: ["nhu_am", "banh_thanh", "huu_thai", "kien_nghiep", "hop_phi"]
   },
   {
     id: "hop_phi",
@@ -2087,7 +2087,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: true,
-    links: ["tho_xuan", "lu_giang", "nhu_tu_khau"]
+    links: ["tho_xuan", "nhu_tu_khau", "lu_giang"]
   },
   {
     id: "nhu_tu_khau",
@@ -2099,7 +2099,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: true,
     isNaval: true,
-    links: ["hop_phi", "quang_lang", "kien_nghiep", "lu_giang", "dan_duong"]
+    links: ["hop_phi", "kien_nghiep", "dan_duong"]
   },
   {
     id: "lu_giang",
@@ -2111,7 +2111,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["tho_xuan", "hop_phi", "nhu_tu_khau", "giang_ha", "sai_tang"]
+    links: ["tan_thai", "hop_phi", "sai_tang", "giang_ha"]
   },
   {
     id: "sai_tang",
@@ -2123,7 +2123,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["lu_giang", "xich_bich", "du_chuong", "ba_duong"]
+    links: ["xich_bich", "giang_ha", "lu_giang", "ba_duong", "du_chuong"]
   },
   {
     id: "du_chuong",
@@ -2135,7 +2135,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["sai_tang", "ba_duong", "truong_sa", "que_duong", "kien_an_dc"]
+    links: ["xich_bich", "sai_tang", "ba_duong", "truong_sa"]
   },
   {
     id: "ba_duong",
@@ -2147,7 +2147,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["sai_tang", "du_chuong", "dan_duong", "tan_do"]
+    links: ["sai_tang", "tan_do", "kien_an_dc", "du_chuong"]
   },
   {
     id: "dan_duong",
@@ -2159,7 +2159,7 @@ const CITIES_DATA = [
     owner: "luu_do",
     isPass: false,
     isNaval: true,
-    links: ["kien_nghiep", "nhu_tu_khau", "khuc_a", "ba_duong", "tan_do"]
+    links: ["nhu_tu_khau", "kien_nghiep", "khuc_a", "coi_ke", "tan_do"]
   },
   {
     id: "khuc_a",
@@ -2171,7 +2171,7 @@ const CITIES_DATA = [
     owner: "luu_do",
     isPass: false,
     isNaval: true,
-    links: ["quang_lang", "kien_nghiep", "dan_duong", "ngo_quan"]
+    links: ["kien_nghiep", "quang_lang", "ngo_quan", "dan_duong"]
   },
   {
     id: "ngo_quan",
@@ -2183,7 +2183,7 @@ const CITIES_DATA = [
     owner: "luu_do",
     isPass: false,
     isNaval: true,
-    links: ["khuc_a", "coi_ke", "tan_do"]
+    links: ["khuc_a", "coi_ke"]
   },
   {
     id: "tan_do",
@@ -2195,7 +2195,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: false,
-    links: ["dan_duong", "ba_duong", "ngo_quan", "coi_ke", "kien_an_dc"]
+    links: ["dan_duong", "coi_ke", "kien_an_dc", "ba_duong"]
   },
   {
     id: "coi_ke",
@@ -2207,7 +2207,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["ngo_quan", "tan_do", "kien_an_dc"]
+    links: ["dan_duong", "ngo_quan", "tan_do"]
   },
   {
     id: "kien_an_dc",
@@ -2219,7 +2219,7 @@ const CITIES_DATA = [
     owner: "han_trieu",
     isPass: false,
     isNaval: true,
-    links: ["coi_ke", "tan_do", "du_chuong", "phien_ngung"]
+    links: ["ba_duong", "tan_do"]
   },
 
   /* -------------------- 13. GIAO CHÂU (9 thành/ải) -------------------- */
@@ -2233,7 +2233,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: true,
-    links: ["giao_chi", "quy_mon_quan", "hop_pho", "cuu_chan"]
+    links: ["giao_chi", "quy_mon_quan", "cuu_chan"]
   },
   {
     id: "giao_chi",
@@ -2245,7 +2245,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: false,
-    links: ["van_nam", "long_bien", "cuu_chan"]
+    links: ["kien_ninh", "long_bien"]
   },
   {
     id: "quy_mon_quan",
@@ -2257,7 +2257,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: true,
     isNaval: false,
-    links: ["long_bien", "uat_lam", "hop_pho"]
+    links: ["uat_lam", "hop_pho", "long_bien"]
   },
   {
     id: "uat_lam",
@@ -2269,7 +2269,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: false,
-    links: ["kien_ninh", "quy_mon_quan", "thuong_ngo"]
+    links: ["thuong_ngo", "hop_pho", "quy_mon_quan"]
   },
   {
     id: "thuong_ngo",
@@ -2281,7 +2281,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: true,
-    links: ["linh_lang", "uat_lam", "phien_ngung", "hop_pho"]
+    links: ["linh_lang", "que_duong", "phien_ngung", "uat_lam"]
   },
   {
     id: "phien_ngung",
@@ -2293,7 +2293,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: true,
-    links: ["que_duong", "kien_an_dc", "thuong_ngo", "hop_pho"]
+    links: ["thuong_ngo", "que_duong"]
   },
   {
     id: "hop_pho",
@@ -2305,7 +2305,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: true,
-    links: ["long_bien", "quy_mon_quan", "thuong_ngo", "phien_ngung"]
+    links: ["quy_mon_quan", "uat_lam"]
   },
   {
     id: "cuu_chan",
@@ -2317,7 +2317,7 @@ const CITIES_DATA = [
     owner: "si_nhiep",
     isPass: false,
     isNaval: true,
-    links: ["long_bien", "giao_chi", "nhat_nam"]
+    links: ["long_bien", "nhat_nam"]
   },
   {
     id: "nhat_nam",
