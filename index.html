@@ -82,9 +82,16 @@
           </div>
         </div>
 
-        <!-- Cột phải: Chọn Xuất thân tay trắng & Khởi hành -->
+        <!-- Cột phải: Chọn Xuất thân tay trắng hoặc Nhập vai Chư hầu 189 & Khởi hành -->
         <div class="start-card start-origin-panel">
-          <h3 class="panel-heading"><span>貳</span> Chọn Xuất Thân Tay Trắng</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <h3 class="panel-heading" id="start-mode-heading" style="margin:0"><span>貳</span> Chọn Xuất Thân Tay Trắng</h3>
+            <div class="segmented-control" id="start-mode-selector" style="min-width:290px">
+              <button type="button" class="seg-btn active" data-start-mode="custom">🗡️ Khởi Nghiệp Tay Trắng</button>
+              <button type="button" class="seg-btn" data-start-mode="historical">👑 Chư Hầu Lịch Sử (189)</button>
+            </div>
+          </div>
+          <div id="start-historical-panel" class="historical-lords-grid hidden"></div>
           <div id="origin-cards" class="origin-grid">
             <div class="origin-card selected" data-origin="wanderer">
               <div class="origin-card-top">
@@ -430,6 +437,9 @@
             </div>
 
             <div class="map-zoom-controls">
+              <button type="button" id="btn-open-rankings" class="btn-gold btn-xs" title="Xem Thiên Hạ Bá Đồ — Xếp hạng Quốc lực & Quân số các Chư hầu">
+                <span>🏆 Bá Đồ</span>
+              </button>
               <button type="button" id="btn-locate-player" class="btn-ink btn-xs" title="Đưa camera về thành nhân vật chính đang đứng">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
                 <span>Vị Trí Ta</span>
@@ -591,6 +601,17 @@
         <button type="button" class="modal-close" data-close="sandbox-modal">✕</button>
       </div>
       <div id="sandbox-modal-body" class="modal-body sandbox-body"></div>
+    </div>
+  </div>
+
+  <!-- 7. Modal Thiên Hạ Bá Đồ — Bảng Xếp Hạng Quốc Lực Chư Hầu -->
+  <div id="ranking-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ranking-modal-title">
+    <div class="modal-window modal-xl">
+      <div class="modal-header">
+        <h3 id="ranking-modal-title">🏆 THIÊN HẠ BÁ ĐỒ — XẾP HẠNG QUỐC LỰC CHƯ HẦU</h3>
+        <button type="button" class="modal-close" data-close="ranking-modal">✕</button>
+      </div>
+      <div id="ranking-modal-body" class="modal-body"></div>
     </div>
   </div>
 

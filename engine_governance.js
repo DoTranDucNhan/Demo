@@ -619,6 +619,22 @@ Object.assign(GameEngine, {
       return { ok: true, msg: `Đã phóng thích ${target.name} về cố hương. Thiên hạ ca ngợi lượng khoan hồng (+30 Uy danh)!` };
     }
 
+    if (decision === "ransom") {
+      const ransomGold = target.quality === "legendary" ? 460 : target.quality === "epic" ? 320 : target.quality === "rare" ? 220 : 140;
+      const hostFac = ruledFac || (target.historicalFaction && this.state.factions[target.historicalFaction]?.alive ? this.state.factions[target.historicalFaction] : null);
+      if (hostFac && hostFac.gold >= ransomGold) {
+        hostFac.gold -= ransomGold;
+      }
+      target.isPrisonerOf = null;
+      if (hostFac && hostFac.alive) {
+        target.faction = hostFac.id;
+        target.cityId = hostFac.capital || this.state.playerLoc;
+      }
+      this.addGold(ransomGold);
+      this.addChronicle("hero", `💰 Trao trả tù binh ${target.name}, thu về ${this.fmtGold(ransomGold)} tiền chuộc sung vào quốc khố!`);
+      return { ok: true, msg: `💰 Đã cho chuộc ${target.name}, quốc khố thu +${this.fmtGold(ransomGold)}!` };
+    }
+
     if (decision === "execute") {
       target.isPrisonerOf = null;
       target.alive = false;
@@ -643,6 +659,74 @@ Object.assign(GameEngine, {
     }
 
     return { ok: false, msg: "Lựa chọn không hợp lệ." };
+  },
+
+  /* Đại yến khao thưởng toàn bộ tướng lĩnh dưới trướng (tăng Trung thành, Sức khỏe & Thân mật đồng loạt) */
+  banquetAllGenerals() {
+    const p = this.getPlayer();
+    const gens = this.getPlayerGenerals().filter((g) => g.id !== p?.id && g.alive);
+    if (gens.length === 0) return { ok: false, msg: "Hiện chưa có thuộc tướng nào dưới trướng để mở đại yến." };
+
+    const nowT = this.getTurnIndex();
+    const lastT = this.state.lastBanquetTurn || 0;
+    if (lastT > 0 && nowT - lastT < 3) {
+      return { ok: false, msg: `Triều đình vừa mở Đại yến gần đây (cần chờ thêm ${3 - (nowT - lastT)} tháng để mở lại).` };
+    }
+
+    const goldCost = 140 + gens.length * 14;
+    const foodCost = 180 + gens.length * 18;
+    if (this.getActiveGold() < goldCost || this.getActiveFood() < foodCost) {
+      return { ok: false, msg: `Cần ${this.fmtGold(goldCost)} và ${this.fmtFood(foodCost)} để mở Đại Yến khao thưởng ${gens.length} tướng sĩ!` };
+    }
+
+    this.spendGold(goldCost);
+    this.spendFood(foodCost);
+    this.state.lastBanquetTurn = nowT;
+
+    for (const g of gens) {
+      g.loyalty = this.clamp((g.loyalty || 80) + 10, 0, 100);
+      g.intimacy = this.clamp((g.intimacy || 20) + 12, 0, 100);
+      g.health = Math.min(100, (g.health || 85) + 12);
+      if (g.wounded && g.health >= 65) g.wounded = false;
+    }
+    this.addPrestige(25);
+    this.addChronicle("hero", `🍶 Đại yến ba quân: ${p.name} mở tiệc khao thưởng ${gens.length} văn thần võ tướng, lòng quân phấn chấn (+10 Trung thành)!`);
+    return {
+      ok: true,
+      msg: `🍶 Đại yến thành công! Toàn bộ ${gens.length} tướng sĩ tăng +10 Trung thành, +12 Sức khỏe (-${this.fmtGold(goldCost)}, -${this.fmtFood(foodCost)})!`
+    };
+  },
+
+  /* Rèn luyện chuyên sâu chỉ số cho tướng lĩnh tại Diễn Võ Đường / Giảng Kinh Đường (1 lần / năm / tướng) */
+  trainGeneralStat(charId, statKey = "war") {
+    const ch = this.getChar(charId);
+    const p = this.getPlayer();
+    if (!ch || !ch.alive) return { ok: false, msg: "Nhân vật không khả dụng." };
+    const isOurs = ch.id === p?.id || ch.faction === "player_faction" || ch.faction === "player_retinue";
+    if (!isOurs) return { ok: false, msg: "Chỉ có thể bồi dưỡng rèn luyện tướng lĩnh thuộc phe ta." };
+    if (!["war", "int", "pol", "lead"].includes(statKey)) return { ok: false, msg: "Chỉ số rèn luyện không hợp lệ." };
+    if ((ch[statKey] || 0) >= 99) return { ok: false, msg: `Chỉ số này của ${ch.name} đã đạt cảnh giới đỉnh phong (99)!` };
+    if (ch.lastTrainedYear === this.state.year) {
+      return { ok: false, msg: `${ch.name} đã hoàn thành khóa lịch luyện trong năm ${this.state.year} (mỗi năm tối đa 1 lần/người).` };
+    }
+    const cost = 160;
+    if (this.getActiveGold() < cost) {
+      return { ok: false, msg: `Cần ${this.fmtGold(cost)} kinh phí mở khóa rèn luyện chuyên sâu.` };
+    }
+    this.spendGold(cost);
+    ch.lastTrainedYear = this.state.year;
+
+    const hostCity = this.getCity(ch.cityId) || this.getCity(this.state.playerLoc);
+    const bLv = statKey === "war" || statKey === "lead" ? hostCity?.buildings?.barracks || 1 : hostCity?.buildings?.academy || 1;
+    const gain = bLv >= 6 ? 3 : 2;
+    ch[statKey] = Math.min(99, (ch[statKey] || 60) + gain);
+    if (ch.id !== p?.id) ch.loyalty = this.clamp((ch.loyalty || 80) + 5, 0, 100);
+
+    const names = { war: "Võ Lực", int: "Trí Tuệ", pol: "Chính Trị", lead: "Thống Soái" };
+    return {
+      ok: true,
+      msg: `🎯 ${ch.name} khổ luyện tại ${hostCity?.name || "doanh trại"}: ${names[statKey]} +${gain} (lên ${ch[statKey]})!`
+    };
   },
 
   /* ==========================================================================
@@ -710,11 +794,27 @@ Object.assign(GameEngine, {
     return { ok: true, msg: `Đã áp dụng ${lbl} đồng loạt cho toàn bộ ${cities.length} thành trì!` };
   },
 
+  checkCityDecreeReady(city, key) {
+    if (!city) return false;
+    const nowT = this.getTurnIndex();
+    return city.lastDecrees?.[key] !== nowT;
+  },
+
+  markCityDecreeUsed(city, key) {
+    if (!city) return;
+    if (!city.lastDecrees) city.lastDecrees = {};
+    city.lastDecrees[key] = this.getTurnIndex();
+  },
+
   patrolCity(cityId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền tuần tra thành này." };
+    const city = this.getCity(cityId);
+    if (!this.checkCityDecreeReady(city, "patrol")) {
+      return { ok: false, msg: `${city.name} đã thực hiện Tuần tra trị an trong tháng này.` };
+    }
     if (this.getActiveGold() < 60) return { ok: false, msg: "Cần 60 Vàng chi phí tuần tra trị an." };
     this.spendGold(60);
-    const city = this.getCity(cityId);
+    this.markCityDecreeUsed(city, "patrol");
     const adm = this.getCityAdminStats(city);
     const gain = 10 + Math.floor(adm.lead / 14);
     city.security = this.clamp(city.security + gain, 0, 100);
@@ -724,9 +824,13 @@ Object.assign(GameEngine, {
 
   reliefCity(cityId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền cứu tế tại đây." };
+    const city = this.getCity(cityId);
+    if (!this.checkCityDecreeReady(city, "relief")) {
+      return { ok: false, msg: `${city.name} đã mở kho phát chẩn trong tháng này.` };
+    }
     if (this.getActiveFood() < 250) return { ok: false, msg: "Cần 250 Lương thảo để mở kho phát chẩn." };
     this.spendFood(250);
-    const city = this.getCity(cityId);
+    this.markCityDecreeUsed(city, "relief");
     city.publicOrder = this.clamp(city.publicOrder + 16, 0, 100);
     city.population += this.randInt(1800, 3600);
     this.addPrestige(15);
@@ -735,9 +839,13 @@ Object.assign(GameEngine, {
 
   reclaimLand(cityId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền khẩn hoang tại thành này." };
+    const city = this.getCity(cityId);
+    if (!this.checkCityDecreeReady(city, "reclaim")) {
+      return { ok: false, msg: `${city.name} đã tổ chức khẩn hoang đồn điền trong tháng này.` };
+    }
     if (this.getActiveGold() < 120) return { ok: false, msg: "Cần 120 Vàng để khai khẩn đồn điền." };
     this.spendGold(120);
-    const city = this.getCity(cityId);
+    this.markCityDecreeUsed(city, "reclaim");
     const adm = this.getCityAdminStats(city);
     const popGain = this.randInt(3200, 5200) + Math.round(adm.pol * 25);
     const foodBonus = Math.round(140 + adm.pol * 2.2);
@@ -749,9 +857,13 @@ Object.assign(GameEngine, {
 
   promoteTrade(cityId) {
     if (!this.canManageCity(cityId)) return { ok: false, msg: "Không có quyền chiêu thương tại thành này." };
+    const city = this.getCity(cityId);
+    if (!this.checkCityDecreeReady(city, "trade")) {
+      return { ok: false, msg: `${city.name} đã mở hội chợ chiêu thương trong tháng này.` };
+    }
     if (this.getActiveFood() < 180) return { ok: false, msg: "Cần 180 Lương thảo để mở hội chợ giao thương." };
     this.spendFood(180);
-    const city = this.getCity(cityId);
+    this.markCityDecreeUsed(city, "trade");
     const adm = this.getCityAdminStats(city);
     const goldGain = Math.round(160 + city.buildings.market * 38 + adm.cha * 2.1);
     this.addGold(goldGain);
@@ -769,6 +881,86 @@ Object.assign(GameEngine, {
     const heal = Math.max(120, Math.round(city.maxDefense * 0.4));
     city.defense = Math.min(city.maxDefense, city.defense + heal);
     return { ok: true, msg: `${city.name}: Gia cố thành lũy khẩn cấp (+${heal} Phòng thủ, hiện ${city.defense}/${city.maxDefense})!` };
+  },
+
+  /* Chính sách đồng loạt toàn quốc: An dân cứu tế các thành bất ổn hoặc Khẩn hoang đồng loạt */
+  batchCivicPolicyAllCities(mode = "stabilize") {
+    const myCities = this.getPlayerCities();
+    if (myCities.length === 0) return { ok: false, msg: "Chưa có thành trì để thi hành chính sách." };
+    let count = 0;
+    if (mode === "stabilize") {
+      const needy = [...myCities].sort((a, b) => a.publicOrder - b.publicOrder);
+      for (const c of needy) {
+        let acted = false;
+        if (c.publicOrder < 78 && this.checkCityDecreeReady(c, "relief") && this.getActiveFood() >= 250) {
+          if (this.reliefCity(c.id).ok) acted = true;
+        }
+        if (c.security < 78 && this.checkCityDecreeReady(c, "patrol") && this.getActiveGold() >= 60) {
+          if (this.patrolCity(c.id).ok) acted = true;
+        }
+        if (c.defense < c.maxDefense && this.getActiveGold() >= 90) {
+          if (this.repairCityWalls(c.id).ok) acted = true;
+        }
+        if (acted) count++;
+      }
+      if (count === 0) return { ok: false, msg: "Toàn bộ thành trì đã ổn định Dân tâm/Trị an/Tường thành (hoặc đã thực hiện trong tháng)." };
+      return { ok: true, msg: `🛡️ Đã thi hành An Dân & Tu Bổ đồng loạt cho ${count} thành trì cần kíp!` };
+    }
+
+    if (mode === "reclaim") {
+      const sorted = [...myCities].sort((a, b) => a.population - b.population);
+      for (const c of sorted) {
+        if (this.getActiveGold() < 120) break;
+        if (this.checkCityDecreeReady(c, "reclaim") && this.reclaimLand(c.id).ok) count++;
+      }
+      if (count === 0) return { ok: false, msg: "Các thành đã khẩn hoang trong tháng này hoặc không đủ Vàng." };
+      return { ok: true, msg: `🌾 Đã tổ chức Khẩn Hoang Đồn Điền đồng loạt tại ${count} thành trì!` };
+    }
+    return { ok: false, msg: "Chính sách không hợp lệ." };
+  },
+
+  /* Thường Bình Thương — Giao dịch cân đối Quân Lương & Ngân Lượng Quốc Khố theo mùa */
+  getGrainMarketRates() {
+    const seasonId = this.getSeason().id;
+    const isMerchant = this.state?.origin === "merchant";
+    // Số thạch lương mua được bằng 100 lượng vàng & số lượng vàng thu về khi bán 1.000 thạch lương
+    let foodPer100Gold = seasonId === "autumn" ? 480 : seasonId === "winter" ? 320 : 400;
+    let goldPer1000Food = seasonId === "winter" ? 245 : seasonId === "autumn" ? 175 : 205;
+    if (isMerchant) {
+      foodPer100Gold = Math.round(foodPer100Gold * 1.15);
+      goldPer1000Food = Math.round(goldPer1000Food * 1.15);
+    }
+    return { foodPer100Gold, goldPer1000Food, seasonName: this.getSeason().name };
+  },
+
+  tradeTreasuryGrain(mode, foodAmount = 5000) {
+    const amt = Math.max(500, Math.floor(Number(foodAmount) || 5000));
+    const rates = this.getGrainMarketRates();
+    if (mode === "buy") {
+      const goldCost = Math.max(20, Math.round((amt / rates.foodPer100Gold) * 100));
+      if (this.getActiveGold() < goldCost) {
+        return { ok: false, msg: `Cần ${this.fmtGold(goldCost)} để thu mua ${this.fmtFood(amt)} tại Thường Bình Thương!` };
+      }
+      this.spendGold(goldCost);
+      this.addFood(amt);
+      return {
+        ok: true,
+        msg: `⚖️ Thường Bình Thương (${rates.seasonName}): Đã xuất ${this.fmtGold(goldCost)} thu mua +${this.fmtFood(amt)} nạp vào kho lương!`
+      };
+    }
+    if (mode === "sell") {
+      if (this.getActiveFood() < amt + 300) {
+        return { ok: false, msg: `Cần giữ lại tối thiểu 300 thạch lương dự phòng (hiện không đủ ${this.fmtFood(amt)} để xuất bán)!` };
+      }
+      const goldGain = Math.max(15, Math.round((amt / 1000) * rates.goldPer1000Food));
+      this.spendFood(amt);
+      this.addGold(goldGain);
+      return {
+        ok: true,
+        msg: `⚖️ Thường Bình Thương (${rates.seasonName}): Đã bán ${this.fmtFood(amt)} lương dư, thu về +${this.fmtGold(goldGain)}!`
+      };
+    }
+    return { ok: false, msg: "Phương thức giao dịch không hợp lệ." };
   },
 
   assignGovernor(cityId, charId) {
@@ -878,13 +1070,16 @@ Object.assign(GameEngine, {
     const taxMult = c.taxRate === "high" ? 1.45 : c.taxRate === "low" ? 0.65 : 1.0;
     const popFactor = c.population / 75000;
     const autumnMult = season.id === "autumn" ? 1.5 : 1.0;
+    const sec = c.security ?? 75;
+    const secGoldMult = sec >= 80 ? 1.06 : sec < 40 ? 0.9 : 1.0;
 
-    // Thu thuế lượng vàng & thu hoạch thạch lương (phụ thuộc số dân + công trình + chính trị)
+    // Thu thuế lượng vàng & thu hoạch thạch lương (phụ thuộc số dân + công trình + chính trị + trị an)
     const merchantOriginBonus = isPlayer && this.state?.origin === "merchant" ? 0.15 : 0;
     const goldGain = Math.round(
       (60 + c.buildings.market * 38) *
         popFactor *
         taxMult *
+        secGoldMult *
         (0.8 + adm.pol / 220) *
         (1 + (isPlayer ? playerTech.goldRate + merchantOriginBonus : isAIWarlord ? 0.24 : 0))
     );
@@ -964,15 +1159,24 @@ Object.assign(GameEngine, {
       totalTroops += this.getTotalUnits(c.units);
     }
 
+    const nowT = this.getTurnIndex();
+    const activeTradePartners = Object.entries(this.state.tradePacts || {}).filter(
+      ([fid, until]) => until > nowT && this.state.factions[fid]?.alive
+    ).length;
+    const tradeIncome = activeTradePartners * 45;
+
     const salaryCost = cab.totalSalary || 0;
     const totalGoldOut = troopGoldCost + popGoldCost + salaryCost;
+    const totalGoldIn = grossGold + tradeIncome;
     return {
-      grossGold,
+      grossGold: totalGoldIn,
+      tradeIncome,
+      activeTradePartners,
       troopGoldCost,
       popGoldCost,
       salaryCost,
       totalGoldOut,
-      netGold: grossGold - totalGoldOut,
+      netGold: totalGoldIn - totalGoldOut,
       annualGoldOut: totalGoldOut * 12,
       grossFood,
       troopFoodCost,
@@ -1649,6 +1853,7 @@ Object.assign(GameEngine, {
         factionId: playerIsDefender ? aiFactionId : this.state.playerFactionId || "uprising",
         commanderId,
         viceId,
+        homeCityId: fromCityId || null,
         units: { ...atkUnits },
         initialTotal: this.getTotalUnits(atkUnits),
         morale: maxMorale,
@@ -1657,9 +1862,12 @@ Object.assign(GameEngine, {
       defender: {
         factionId: defFactionId,
         commanderId: defCmdId,
+        viceId: targetCity.viceGovernorId && targetCity.viceGovernorId !== defCmdId ? targetCity.viceGovernorId : null,
+        homeCityId: targetCityId,
         units: { ...targetCity.units },
         initialTotal: Math.max(1, this.getTotalUnits(targetCity.units)),
-        morale: targetCity.isPass ? 110 : 100
+        morale: targetCity.isPass ? 110 : 100,
+        duelDone: false
       },
       capturedIds: [],
       logs: [
@@ -1671,11 +1879,30 @@ Object.assign(GameEngine, {
       battle.logs.push(`Trăm họ hưởng ứng đại nghĩa, ${uprisingMeta.militiaBonus} tráng đinh gia nhập nghĩa quân!`);
     }
 
-    // Kỹ năng đầu trận (VD: Trương Phi Nộ Hống)
+    // Kỹ năng & Trận pháp Hiệp đồng đầu trận (Huynh đệ đồng tâm / Phu thê hợp bích / Trương Phi nộ hống)
     const atkCmd = this.getChar(battle.attacker.commanderId);
     if (atkCmd?.id === "truong_phi") {
       battle.defender.morale -= 18;
       battle.logs.push(`⚡ Trương Phi gầm thét như sấm sét khiến sĩ khí quân thủ thành giảm 18 điểm!`);
+    }
+
+    for (const side of [battle.attacker, battle.defender]) {
+      const c1 = this.getChar(side.commanderId);
+      const c2 = this.getChar(side.viceId);
+      if (!c1 || !c2) continue;
+      if (c1.swornIds?.includes(c2.id)) {
+        side.morale = Math.min(125, side.morale + 10);
+        side.bondBonus = 0.12;
+        battle.logs.push(`🍑 Huynh đệ đồng tâm! ${c1.name} & ${c2.name} sát cánh xung trận (+10 Sĩ khí, +12% Chiến lực)!`);
+      } else if (c1.spouses?.includes(c2.id)) {
+        side.morale = Math.min(125, side.morale + 10);
+        side.bondBonus = 0.12;
+        battle.logs.push(`💞 Phu thê hợp bích! ${c1.name} & ${c2.name} song kiếm xung phong (+10 Sĩ khí, +12% Chiến lực)!`);
+      } else if (c1.fatherId === c2.id || c1.motherId === c2.id || c2.fatherId === c1.id || c2.motherId === c1.id) {
+        side.morale = Math.min(125, side.morale + 8);
+        side.bondBonus = 0.1;
+        battle.logs.push(`🦁 Hổ phụ sinh hổ tử! ${c1.name} & ${c2.name} thượng trận phụ tử binh (+8 Sĩ khí, +10% Chiến lực)!`);
+      }
     }
 
     this.state.activeBattle = battle;
@@ -1692,14 +1919,22 @@ Object.assign(GameEngine, {
     const isPlayerSide = sideObj.factionId === "player_faction" || sideObj.factionId === "uprising";
     const tech = isPlayerSide ? this.getTechBonuses() : {};
 
+    // Buff rèn vũ khí giáp trụ từ Xưởng Rèn (Forge) của thành xuất binh / thủ thành (+1.5% mỗi cấp trên 1)
+    const homeCity = sideObj.homeCityId ? this.getCity(sideObj.homeCityId) : null;
+    const forgeBonus = homeCity ? Math.max(0, ((homeCity.buildings?.forge || 1) - 1) * 0.015) : 0;
+
+    // Danh tướng Thủy sư Giang Đông / Kinh Châu thêm ưu thế trên chiến trường sông nước
+    const NAVAL_MASTERS = new Set(["chu_du", "cam_ninh", "luc_ton", "chu_thai", "ton_kien", "ton_sach", "thai_su_tu", "lu_mong"]);
+    const navalCmdBonus = isNavalTerrain && (NAVAL_MASTERS.has(cmd?.id) || NAVAL_MASTERS.has(vice?.id)) ? 0.15 : 0;
+
     const u = sideObj.units;
     let raw = 0;
     raw += (u.infantry || 0) * UNIT_TYPES.infantry.atk * (1 + (tech.infPower || 0));
     raw += (u.cavalry || 0) * UNIT_TYPES.cavalry.atk * (isNavalTerrain ? 0.78 : 1.15) * (1 + (tech.cavPower || 0));
     raw += (u.archer || 0) * UNIT_TYPES.archer.atk * (1 + (tech.arcPower || 0));
-    raw += (u.navy || 0) * UNIT_TYPES.navy.atk * (isNavalTerrain ? 1.45 : 0.85) * (1 + (tech.navPower || 0));
+    raw += (u.navy || 0) * UNIT_TYPES.navy.atk * (isNavalTerrain ? 1.45 : 0.85) * (1 + (tech.navPower || 0) + navalCmdBonus);
     raw += (u.siege || 0) * (isAttackingWall ? UNIT_TYPES.siege.siege : UNIT_TYPES.siege.atk) * (1 + (tech.siegePower || 0));
-    raw *= 1 + (tech.combatBonus || 0);
+    raw *= 1 + (tech.combatBonus || 0) + forgeBonus + (sideObj.bondBonus || 0);
 
     return { raw, leadFactor, eff, cmd };
   },
@@ -1861,13 +2096,19 @@ Object.assign(GameEngine, {
     const atkTotal = Math.max(1, this.getTotalUnits(b.attacker.units));
     const defTotal = Math.max(1, this.getTotalUnits(b.defender.units));
 
+    // Quân y cứu thương tại trận (Hoa Đà dưới trướng hoặc Quốc sách Thái Y Tự emp_3 giảm 8% thương vong phe ta)
+    const hasPlayerMedic =
+      this.state.unlockedTechs.includes("emp_3") || this.getPlayerGenerals().some((g) => g.id === "hoa_da");
+    const atkLossMitigate = !b.playerIsDefender && hasPlayerMedic ? 0.92 : 1.0;
+    const defLossMitigate = b.playerIsDefender && hasPlayerMedic ? 0.92 : 1.0;
+
     const dmgToDef = Math.max(
       25,
-      Math.round((atkInfo.raw * atkInfo.leadFactor * atkMult * wallShield * (0.55 + b.attacker.morale / 180)) / 58)
+      Math.round((atkInfo.raw * atkInfo.leadFactor * atkMult * wallShield * (0.55 + b.attacker.morale / 180) * defLossMitigate) / 58)
     );
     const dmgToAtk = Math.max(
       20,
-      Math.round((defInfo.raw * defInfo.leadFactor * defMult * (b.wallHp > 0 ? 1.18 : 1.0) * (0.55 + b.defender.morale / 180)) / 62)
+      Math.round((defInfo.raw * defInfo.leadFactor * defMult * (b.wallHp > 0 ? 1.18 : 1.0) * (0.55 + b.defender.morale / 180) * atkLossMitigate) / 62)
     );
 
     // Phá tường thành

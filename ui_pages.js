@@ -81,6 +81,29 @@ Object.assign(GameUI, {
       </div>
 
       ${
+        this.recruitSubTab === "mine" && myList.length > 1
+          ? (() => {
+              const gensCnt = Math.max(0, myList.length - 1);
+              const gCost = 140 + gensCnt * 14;
+              const fCost = 180 + gensCnt * 18;
+              const cdLeft = Math.max(0, 3 - (GameEngine.getTurnIndex() - (st.lastBanquetTurn || 0)));
+              const onCd = (st.lastBanquetTurn || 0) > 0 && cdLeft > 0;
+              return `
+          <div class="ink-card" style="margin-bottom:12px;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-color:rgba(234,179,8,0.4)">
+            <div>
+              <strong style="color:#fde047;font-size:13.5px">🍶 Đại Yến Khao Quân Toàn Triều (${gensCnt} thuộc tướng)</strong>
+              <div style="font-size:12px;color:var(--text-muted)">Đãi tiệc toàn bộ văn thần võ tướng: đồng loạt tăng <strong>+10 Trung thành, +12 Sức khỏe, +12 Thân mật</strong> (+25 Uy danh, 3 tháng/lần).</div>
+            </div>
+            <button type="button" id="btn-banquet-all" class="btn-gold btn-sm" ${onCd ? "disabled" : ""}>
+              ${onCd ? `⏳ Chờ ${cdLeft} tháng` : `🍶 Mở Đại Yến (-${GameEngine.fmtGold(gCost)}, -${GameEngine.fmtFood(fCost)})`}
+            </button>
+          </div>
+              `;
+            })()
+          : ""
+      }
+
+      ${
         this.recruitSubTab === "tavern"
           ? this.renderTavernSubView()
           : `
@@ -134,6 +157,13 @@ Object.assign(GameUI, {
         this.recruitSubTab = btn.dataset.rtab;
         this.renderRecruitPage(container);
       });
+    });
+
+    container.querySelector("#btn-banquet-all")?.addEventListener("click", () => {
+      const r = GameEngine.banquetAllGenerals();
+      if (r.ok) SoundEngine.playCourtBell();
+      this.toast(r.msg, r.ok ? "gold" : "crimson");
+      this.refreshAll();
     });
 
     const bindFlt = (id, key) => {
@@ -264,6 +294,7 @@ Object.assign(GameUI, {
         <button type="button" class="btn-ink btn-xs" data-char-id="${c.id}">Hồ Sơ</button>
       `;
     } else if (this.recruitSubTab === "prisoner") {
+      const ransomVal = c.quality === "legendary" ? 460 : c.quality === "epic" ? 320 : c.quality === "rare" ? 220 : 140;
       footer = isOtherRuler
         ? `
           <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🏳️ Bức Toàn Phe Quy Hàng</button>
@@ -272,6 +303,7 @@ Object.assign(GameUI, {
         `
         : `
           <button type="button" class="btn-gold btn-xs" data-pris-act="recruit" data-char="${c.id}">🤝 Cho Quy Hàng</button>
+          <button type="button" class="btn-wood-plaque btn-xs" data-pris-act="ransom" data-char="${c.id}">💰 Đòi Chuộc (+${ransomVal}V)</button>
           <button type="button" class="btn-jade btn-xs" data-pris-act="release" data-char="${c.id}">🕊️ Thả Về (+30 Uy)</button>
           <button type="button" class="btn-imperial btn-xs" data-pris-act="execute" data-char="${c.id}">⚔️ Chém Đoạt Bảo</button>
         `;
@@ -896,8 +928,11 @@ Object.assign(GameUI, {
         </div>
       </div>
 
-      <h3 class="panel-heading" style="margin-bottom:10px"><span>🌐</span> Bang Giao Chư Hầu Thiên Hạ (${activeFactions.length} Thế Lực)</h3>
-      ${!myFac ? `<p style="color:var(--text-muted)">Khi dựng cờ trở thành Chư hầu độc lập, ngài có thể Kết minh, Thông gia, Cống phẩm và Bức hàng các thế lực dưới đây.</p>` : ""}
+      <div class="section-header-bar" style="margin-bottom:10px">
+        <h3 class="panel-heading"><span>🌐</span> Bang Giao Chư Hầu Thiên Hạ (${activeFactions.length} Thế Lực)</h3>
+        <button type="button" class="btn-gold btn-sm" data-act="open-rankings">🏆 Xem Thiên Hạ Bá Đồ</button>
+      </div>
+      ${!myFac ? `<p style="color:var(--text-muted)">Khi dựng cờ trở thành Chư hầu độc lập, ngài có thể Kết minh, Thông thương, Thông gia, Hợp kích và Bức hàng các thế lực dưới đây.</p>` : ""}
       <table class="ink-table">
         <thead>
           <tr>
@@ -914,22 +949,32 @@ Object.assign(GameUI, {
             .map((f) => {
               const cCount = Object.values(st.cities).filter((c) => c.owner === f.id).length;
               const rel = myFac ? (myFac.relations[f.id] ?? 0) : 0;
-              const isAllied = myFac && (myFac.allies[f.id] || 0) > GameEngine.getTurnIndex();
+              const nowT = GameEngine.getTurnIndex();
+              const isAllied = myFac && (myFac.allies[f.id] || 0) > nowT;
+              const hasTrade = myFac && (st.tradePacts?.[f.id] || 0) > nowT;
+              const statusBadges = [];
+              if (isAllied) statusBadges.push(`<span style="color:#5eead4">🤝 Đồng minh (${myFac.allies[f.id] - nowT}th)</span>`);
+              if (hasTrade) statusBadges.push(`<span style="color:#fde047">🐪 Thông thương (+45V/th)</span>`);
+              if (statusBadges.length === 0) {
+                statusBadges.push(rel <= -50 ? `<span style="color:#f87171">⚔️ Thù địch</span>` : "Trung lập");
+              }
               return `
               <tr>
                 <td><span class="faction-pill" style="background:${f.color};color:${f.textColor}">${this.esc(f.name)}</span></td>
                 <td><strong>${cCount}</strong> thành</td>
                 <td>${GameEngine.fmtGold(f.gold)} / ${GameEngine.fmtFood(f.food)}</td>
                 <td style="color:${rel >= 30 ? "#4ade80" : rel <= -30 ? "#f87171" : "#dfd3bd"}"><strong>${rel}</strong></td>
-                <td>${isAllied ? "🤝 Đồng minh" : rel <= -50 ? "⚔️ Thù địch" : "Trung lập"}</td>
+                <td style="font-size:11.5px;line-height:1.4">${statusBadges.join("<br/>")}</td>
                 <td>
                   ${
                     myFac
                       ? `
                     <div style="display:flex;gap:4px;flex-wrap:wrap">
                       <button type="button" class="btn-ink btn-xs" data-dip="gift" data-fac="${f.id}">🎁 Tặng Lễ (250V)</button>
+                      ${f.id !== "han_trieu" ? `<button type="button" class="btn-wood-plaque btn-xs" data-dip="trade_pact" data-fac="${f.id}">🐪 Thông Thương (150V)</button>` : ""}
                       <button type="button" class="btn-jade btn-xs" data-dip="ally" data-fac="${f.id}">🤝 Kết Minh</button>
                       <button type="button" class="btn-gold btn-xs" data-dip="marriage_ally" data-fac="${f.id}">💒 Thông Gia</button>
+                      ${isAllied ? `<button type="button" class="btn-gold btn-xs" data-dip="joint_attack" data-fac="${f.id}">📯 Mời Hợp Kích</button>` : ""}
                       <button type="button" class="btn-ink btn-xs" data-dip="demand_surrender" data-fac="${f.id}">📜 Bức Hàng</button>
                       <button type="button" class="btn-imperial btn-xs" data-dip="declare_war" data-fac="${f.id}">⚔️ Tuyên Chiến</button>
                     </div>
@@ -1060,7 +1105,37 @@ Object.assign(GameUI, {
               const availTitles = GameEngine.getAvailableCourtTitles();
               const stageLabels = { warlord: "Quan Chế Quân Phiệt", king: "Quan Chế Vương Phủ", emperor: "Tam Công Hoàng Triều" };
               const curRank = STAGE_ORDER[st.stage] || 1;
+              const decrees = GameEngine.getNationalDecreesMeta ? GameEngine.getNationalDecreesMeta() : [];
+              const nowT = GameEngine.getTurnIndex();
               return `
+        <div class="ink-card" style="margin-bottom:18px">
+          <div class="section-header-bar" style="margin:0 0 8px">
+            <h4 style="margin:0;color:#fef08a">📜 Tứ Đại Chiếu Lệnh Thiên Hạ (Sắc Chỉ Quốc Gia • Hồi Chiêu 6 Tháng)</h4>
+            <span class="section-sub-hint">Ban hành chiếu lệnh đại quy mô để chiêu hiền, tích lương, duyệt binh hoặc an dân toàn cõi</span>
+          </div>
+          <div class="decrees-grid">
+            ${decrees
+              .map((d) => {
+                const cdRem = Math.max(0, (st.decreeCooldowns?.[d.id] || 0) - nowT);
+                const costTxt = `${d.goldCost} Vàng${d.foodCost ? ` + ${d.foodCost} Lương` : ""}`;
+                const canAfford = GameEngine.getActiveGold() >= d.goldCost && GameEngine.getActiveFood() >= d.foodCost;
+                return `
+                  <div class="decree-card ${cdRem > 0 ? "cooldown" : ""}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                      <strong style="color:#fef08a;font-size:13.5px">${this.esc(d.name)}</strong>
+                      <span class="origin-badge ${cdRem > 0 ? "" : "gold"}">${cdRem > 0 ? `⏳ Hồi ${cdRem} tháng` : `Chi phí: ${costTxt}`}</span>
+                    </div>
+                    <p style="margin:0;font-size:11.5px;color:var(--text-muted);line-height:1.45">${this.esc(d.desc)}</p>
+                    <button type="button" class="${cdRem > 0 ? "btn-ink" : "btn-gold"} btn-xs" style="margin-top:auto" data-decree="${d.id}" ${cdRem > 0 || !canAfford ? "disabled" : ""}>
+                      ${cdRem > 0 ? `Đang hồi (${cdRem} tháng)` : `📜 Ban Chiếu Lệnh (${costTxt})`}
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+
         <div class="ink-card" style="margin-bottom:18px">
           <div class="court-cabinet-head">
             <div>
@@ -1205,6 +1280,15 @@ Object.assign(GameUI, {
         const r = GameEngine.buyMerchantItem(btn.dataset.buyTr);
         if (r.ok) SoundEngine.playCoin();
         this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll("[data-decree]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.issueNationalDecree(btn.dataset.decree);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "gold" : "crimson");
         this.refreshAll();
       });
     });

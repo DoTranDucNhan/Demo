@@ -77,8 +77,70 @@ const GameUI = {
 
     let chosenGender = "M";
     let chosenOrigin = "wanderer";
+    let startMode = "custom"; // custom | historical
+    let chosenHistFaction = "tao_thao";
+
+    const histPanel = document.getElementById("start-historical-panel");
+    const originCardsBox = document.getElementById("origin-cards");
+    const modeHeading = document.getElementById("start-mode-heading");
+    const playableFactions = FACTIONS_DATA.filter((f) => f.id !== "han_trieu" && f.rulerId);
+
+    const renderHistCards = () => {
+      if (!histPanel) return;
+      histPanel.innerHTML = playableFactions
+        .map((f) => {
+          const rulerDef = HISTORICAL_GENERALS.find((g) => g.id === f.rulerId);
+          const capCity = CITIES_DATA.find((c) => c.id === f.capital);
+          const cCount = CITIES_DATA.filter((c) => c.owner === f.id).length;
+          const officers = HISTORICAL_GENERALS.filter((g) => g.faction === f.id && g.appearYear <= 189 && g.id !== f.rulerId)
+            .slice(0, 3)
+            .map((g) => g.name)
+            .join(", ");
+          return `
+            <div class="hist-lord-card ${f.id === chosenHistFaction ? "selected" : ""}" data-hist-fac="${f.id}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <strong style="color:#fef08a;font-size:13.5px">${this.esc(rulerDef?.name || f.name)}</strong>
+                <span class="faction-pill" style="background:${f.color};color:${f.textColor};padding:1px 7px;font-size:10.5px">${this.esc(f.banner)} • ${cCount} thành</span>
+              </div>
+              <div style="font-size:11px;color:var(--border-gold);margin:2px 0">Thủ phủ: ${this.esc(capCity?.name || "-")} (${this.esc(GameEngine.getProvinceMeta(capCity?.province).name)})</div>
+              <div style="font-size:11px;color:var(--text-muted);line-height:1.35">${officers ? `Danh tướng: ${this.esc(officers)}` : this.esc(f.desc)}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      histPanel.querySelectorAll("[data-hist-fac]").forEach((card) => {
+        card.addEventListener("click", () => {
+          SoundEngine.playClick();
+          chosenHistFaction = card.dataset.histFac;
+          renderHistCards();
+          updateStartPreview();
+        });
+      });
+    };
 
     const updateStartPreview = () => {
+      if (startMode === "historical") {
+        const facDef = playableFactions.find((f) => f.id === chosenHistFaction) || playableFactions[0];
+        const rulerDef = HISTORICAL_GENERALS.find((g) => g.id === facDef.rulerId);
+        if (rulerDef) {
+          const age = 189 - rulerDef.birthYear;
+          const capCity = CITIES_DATA.find((c) => c.id === facDef.capital);
+          const cCount = CITIES_DATA.filter((c) => c.owner === facDef.id).length;
+          document.getElementById("start-portrait-preview").innerHTML = PortraitRenderer.renderSVG(rulerDef, age);
+          document.getElementById("start-preview-fullname").textContent = `${rulerDef.name} • Tự ${rulerDef.courtesy}`;
+          document.getElementById("start-preview-age-role").textContent = `${age} tuổi • Quân chủ ${facDef.name} (${cCount} thành • ${capCity?.name || ""})`;
+          document.getElementById("start-preview-stats").innerHTML = `
+            <span class="stat-chip">Võ ${rulerDef.war}</span>
+            <span class="stat-chip">Trí ${rulerDef.int}</span>
+            <span class="stat-chip">Chính ${rulerDef.pol}</span>
+            <span class="stat-chip">Thống ${rulerDef.lead}</span>
+            <span class="stat-chip">Mị ${rulerDef.cha}</span>
+          `;
+          return;
+        }
+      }
+
       const surname = document.getElementById("inp-surname").value.trim() || "Lý";
       const given = document.getElementById("inp-givenname").value.trim() || "Thiên Mệnh";
       const courtesy = document.getElementById("inp-courtesy").value.trim() || "Tử Minh";
@@ -110,6 +172,26 @@ const GameUI = {
         <span class="stat-chip">Mị ${tpl.cha}</span>
       `;
     };
+
+    document.querySelectorAll("#start-mode-selector .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SoundEngine.playClick();
+        document.querySelectorAll("#start-mode-selector .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        startMode = btn.dataset.startMode;
+        if (startMode === "historical") {
+          originCardsBox?.classList.add("hidden");
+          histPanel?.classList.remove("hidden");
+          if (modeHeading) modeHeading.innerHTML = `<span>貳</span> Chọn Chư Hầu Lịch Sử (189 SCN)`;
+          renderHistCards();
+        } else {
+          histPanel?.classList.add("hidden");
+          originCardsBox?.classList.remove("hidden");
+          if (modeHeading) modeHeading.innerHTML = `<span>貳</span> Chọn Xuất Thân Tay Trắng`;
+        }
+        updateStartPreview();
+      });
+    });
 
     ["inp-surname", "inp-givenname", "inp-courtesy", "inp-birthyear"].forEach((id) => {
       document.getElementById(id).addEventListener("input", updateStartPreview);
@@ -147,6 +229,11 @@ const GameUI = {
 
     document.getElementById("btn-start-game").addEventListener("click", () => {
       SoundEngine.playCourtBell();
+      if (startMode === "historical") {
+        GameEngine.initNewGame({ historicalFactionId: chosenHistFaction });
+        this.enterGameWorkspace(GameEngine.state.playerLoc);
+        return;
+      }
       const startCityId = selCity.value || "lac_duong";
       GameEngine.initNewGame({
         surname: document.getElementById("inp-surname").value,
@@ -547,9 +634,17 @@ const GameUI = {
         <button type="button" class="btn-wood-plaque btn-sm" data-act="leave-lord">🚪 Treo Ấn</button>
       `;
     } else {
+      const alerts = GameEngine.getStrategicAlerts ? GameEngine.getStrategicAlerts() : [];
+      const btnClsMap = { imperial: "btn-imperial", crimson: "btn-imperial", gold: "btn-gold", jade: "btn-jade" };
       dock.innerHTML = `
-        ${GameEngine.canProclaimKing() ? `<button type="button" class="btn-gold btn-sm" data-nav="court">👑 Đủ Điều Kiện Xưng Vương!</button>` : ""}
-        ${GameEngine.canProclaimEmperor() ? `<button type="button" class="btn-imperial btn-sm" data-nav="court">🐉 Đại Điển Đăng Cơ Hoàng Đế!</button>` : ""}
+        <button type="button" class="btn-wood-plaque btn-sm" data-act="open-rankings">🏆 Thiên Hạ Bá Đồ</button>
+        ${alerts
+          .slice(0, 4)
+          .map(
+            (a) =>
+              `<button type="button" class="${btnClsMap[a.tone] || "btn-wood-plaque"} btn-sm" data-nav="${a.tab}" ${a.cityId ? `data-alert-city="${a.cityId}"` : ""}>${this.esc(a.label)}</button>`
+          )
+          .join("")}
       `;
     }
   },
@@ -1126,20 +1221,45 @@ const GameUI = {
         </div>
       </div>
 
-      <div class="ink-card" style="margin-bottom:14px;border-color:rgba(234,179,8,0.45)">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <strong style="color:#fde047;font-size:13.5px">⚡ Nâng Cấp Nhanh Thành Trì &amp; Đồng Loạt Toàn Quốc</strong>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn-gold btn-xs" id="btn-quick-up-city">⚡ +1 Cả 6 Công Trình (${this.esc(city.name)})</button>
-            <button type="button" class="btn-jade btn-xs" id="btn-quick-dev-city">✨ Gói Chấn Hưng Thành</button>
+      <div class="cards-grid" style="margin-bottom:14px">
+        <div class="ink-card" style="border-color:rgba(234,179,8,0.45)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <strong style="color:#fde047;font-size:13.5px">⚡ Chấn Hưng Toàn Quốc &amp; Nâng Cấp Đồng Loạt (${myCities.length} thành)</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn-gold btn-xs" id="btn-quick-up-city">⚡ +1 Cả 6 Công Trình (${this.esc(city.name)})</button>
+              <button type="button" class="btn-jade btn-xs" id="btn-quick-dev-city">✨ Chấn Hưng ${this.esc(city.name)}</button>
+              <button type="button" class="btn-jade btn-xs" data-batch-civic="stabilize" title="Tự động Cứu tế, Tuần tra & Tu sửa tường cho các thành Dân tâm / Trị an thấp">🛡️ An Dân Toàn Quốc</button>
+              <button type="button" class="btn-wood-plaque btn-xs" data-batch-civic="reclaim" title="Tổ chức Khẩn hoang đồn điền đồng loạt tại các thành chưa thực hiện trong tháng">🌾 Khẩn Hoang Toàn Quốc</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span style="font-size:11.5px;color:var(--text-muted)">Nâng +1 Toàn Quốc:</span>
+            ${Object.values(BUILDINGS_META)
+              .map((bm) => `<button type="button" class="btn-wood-plaque btn-xs" data-quick-all="${bm.id}">${bm.icon} +1 ${bm.name}</button>`)
+              .join("")}
           </div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <span style="font-size:11.5px;color:var(--text-muted)">Nâng +1 Toàn Quốc (${myCities.length} thành):</span>
-          ${Object.values(BUILDINGS_META)
-            .map((bm) => `<button type="button" class="btn-wood-plaque btn-xs" data-quick-all="${bm.id}">${bm.icon} +1 ${bm.name}</button>`)
-            .join("")}
+
+        ${(() => {
+          const gr = GameEngine.getGrainMarketRates();
+          return `
+        <div class="ink-card" style="border-color:rgba(45,212,191,0.38)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <strong style="color:#99f6e4;font-size:13.5px">⚖️ Thường Bình Thương — Giao Dịch Quân Lương (${this.esc(gr.seasonName)})</strong>
+            <span class="origin-badge jade">100V mua ${gr.foodPer100Gold} thạch • 1.000 thạch bán ${gr.goldPer1000Food}V</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted)">
+            Cân đối quốc khố: Mùa Thu thu mua quân lương giá rẻ tích trữ viễn chinh • Mùa Đông xuất bán lương dư thu về ngân lượng cao.
+          </div>
+          <div class="card-footer-btns">
+            <button type="button" class="btn-jade btn-xs" data-grain-trade="buy" data-grain-amt="5000">🌾 Mua +5.000 thạch</button>
+            <button type="button" class="btn-jade btn-xs" data-grain-trade="buy" data-grain-amt="20000">🌾 Mua +2 vạn thạch</button>
+            <button type="button" class="btn-gold btn-xs" data-grain-trade="sell" data-grain-amt="5000">🪙 Bán 5.000 thạch</button>
+            <button type="button" class="btn-gold btn-xs" data-grain-trade="sell" data-grain-amt="20000">🪙 Bán 2 vạn thạch</button>
+          </div>
         </div>
+          `;
+        })()}
       </div>
 
       <h3 class="panel-heading" style="margin-bottom:10px"><span>🏗️</span> Nâng Cấp 6 Công Trình Trọng Yếu Tại ${this.esc(city.name)}</h3>
@@ -1254,6 +1374,22 @@ const GameUI = {
       this.toast(r.msg, r.ok ? "jade" : "crimson");
       this.refreshAll();
     });
+    container.querySelectorAll("[data-batch-civic]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.batchCivicPolicyAllCities(btn.dataset.batchCivic);
+        if (r.ok) SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
+    container.querySelectorAll("[data-grain-trade]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.tradeTreasuryGrain(btn.dataset.grainTrade, Number(btn.dataset.grainAmt));
+        if (r.ok) SoundEngine.playCoin();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.refreshAll();
+      });
+    });
     container.querySelectorAll("[data-quick-all]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const r = GameEngine.quickUpgradeAllCitiesByType(btn.dataset.quickAll);
@@ -1287,6 +1423,4 @@ const GameUI = {
       });
     });
   }
-
-  /* ---------------- SUBPAGE 3: CHIÊU MỘ TƯỚNG LĨNH (4 TAB + TƯỚNG DƯỚI TRƯỚNG) ---------------- */
 };

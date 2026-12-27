@@ -397,12 +397,13 @@ const GameEngine = {
     const cab = this.getCourtCabinetBonuses();
     res.goldRate += cab.goldRate;
     res.foodRate += cab.foodRate;
-    res.techRate += cab.techRate;
+    res.techRate += cab.techRate + (this.state.origin === "scholar" ? 0.15 : 0);
     res.combatBonus += cab.combatBonus;
     res.supplySave += cab.supplySave;
     res.spyBonus += cab.spyBonus;
     res.recruitBonus += cab.recruitBonus;
     res.orderBonus += cab.orderBonus;
+    if (this.state.origin === "noble") res.loyaltyBase += 6;
     return res;
   },
 
@@ -480,7 +481,7 @@ const GameEngine = {
   },
 
   /* ---------------- KHỞI TẠO VÁN CHƠI MỚI NĂM 189 ---------------- */
-  initNewGame(config) {
+  initNewGame(config = {}) {
     const {
       surname = "Lý",
       givenName = "Thiên Mệnh",
@@ -488,7 +489,8 @@ const GameEngine = {
       gender = "M",
       birthYear = 169,
       origin = "wanderer",
-      startCityId = "lac_duong"
+      startCityId = "lac_duong",
+      historicalFactionId = null
     } = config;
 
     const state = {
@@ -508,6 +510,9 @@ const GameEngine = {
       imperialSealOwnerFaction: null,
       hasUnified: false,
       monthlyActionsLeft: 4,
+      tradePacts: {},
+      decreeCooldowns: {},
+      lastBanquetTurn: 0,
       resources: {
         gold: 140,
         food: 120,
@@ -879,6 +884,13 @@ const GameEngine = {
     // Sinh thêm một số hào kiệt & danh nữ địa phương tại dã để ngay năm 189 châu nào cũng sôi động
     this.seedLocalOfficers(16);
     this.refreshMerchantStock();
+
+    if (historicalFactionId && state.factions[historicalFactionId] && historicalFactionId !== "han_trieu") {
+      this.activateHistoricalWarlordStart(historicalFactionId);
+      this.assignMissingAIGovernors();
+      return this.state;
+    }
+
     this.assignMissingAIGovernors();
 
     this.addChronicle(
@@ -1624,6 +1636,218 @@ const GameEngine = {
         if (p) p.cityId = nextCap.id;
       }
     }
+  },
+
+  /* ---------------- NHẬP VAI CHƯ HẦU LỊCH SỬ NĂM 189 SCN ---------------- */
+  activateHistoricalWarlordStart(histFid) {
+    const st = this.state;
+    const srcFac = st?.factions?.[histFid];
+    if (!srcFac || !srcFac.rulerId || !st.characters[srcFac.rulerId]) return false;
+
+    const ruler = st.characters[srcFac.rulerId];
+    delete st.characters.player_1;
+
+    ruler.appeared = true;
+    ruler.alive = true;
+    ruler.surname = ruler.surname || ruler.name.split(" ")[0];
+
+    st.factions.player_faction = {
+      ...srcFac,
+      id: "player_faction",
+      alive: true,
+      relations: { ...srcFac.relations },
+      allies: {}
+    };
+    delete st.factions.player_faction.relations[histFid];
+    srcFac.alive = false;
+
+    for (const [fid, fObj] of Object.entries(st.factions)) {
+      if (fid === "player_faction" || fid === histFid) continue;
+      const rel = fObj.relations[histFid] ?? 0;
+      fObj.relations.player_faction = rel;
+      st.factions.player_faction.relations[fid] = rel;
+      delete fObj.relations[histFid];
+    }
+
+    const myCities = [];
+    for (const c of Object.values(st.cities)) {
+      if (c.owner === histFid) {
+        c.owner = "player_faction";
+        myCities.push(c);
+      }
+    }
+
+    const capId = srcFac.capital && st.cities[srcFac.capital]?.owner === "player_faction" ? srcFac.capital : myCities[0]?.id || "lac_duong";
+    st.factions.player_faction.capital = capId;
+    st.playerId = ruler.id;
+    st.playerFactionId = "player_faction";
+    st.stage = "warlord";
+    st.playerLoc = capId;
+    ruler.faction = "player_faction";
+    ruler.cityId = capId;
+    ruler.province = st.cities[capId]?.province || ruler.province;
+
+    for (const ch of Object.values(st.characters)) {
+      if (ch.faction === histFid) {
+        ch.faction = "player_faction";
+        ch.loyalty = Math.max(88, ch.loyalty || 88);
+      }
+      if (ch.historicalFaction === histFid) {
+        ch.historicalFaction = "player_faction";
+      }
+    }
+
+    st.resources.prestige = histFid === "dong_trac" || histFid === "vien_thieu" ? 320 : 210;
+    st.resources.techPoints = 45;
+    st.resources.personalUnits = { infantry: 0, cavalry: 0, archer: 0, navy: 0, siege: 0 };
+    st.resources.inventory = ["kim_sang_duoc"];
+
+    this.updatePlayerTitle();
+    if (histFid === "dong_trac") {
+      ruler.courtTitle = "Thái Sư Tướng Quốc";
+    }
+    this.addChronicle(
+      "world",
+      `👑 Mùa Xuân năm 189: Chúa công ${ruler.name} (tự ${ruler.courtesy}) thống lĩnh thế lực ${st.factions.player_faction.name} tại ${st.cities[capId]?.name} (${myCities.length} thành), mưu đồ đại nghiệp thống nhất 13 Châu!`
+    );
+    return true;
+  },
+
+  /* ---------------- BẢNG XẾP HẠNG THIÊN HẠ BÁ ĐỒ & CẢNH BÁO QUÂN CƠ ---------------- */
+  getRealmPowerRankings() {
+    if (!this.state) return [];
+    const totalMapCities = Math.max(1, Object.keys(this.state.cities).length);
+    const list = [];
+
+    for (const f of Object.values(this.state.factions)) {
+      if (!f.alive) continue;
+      const fCities = Object.values(this.state.cities).filter((c) => c.owner === f.id);
+      if (fCities.length === 0) continue;
+
+      let totalTroops = 0;
+      let totalPop = 0;
+      for (const c of fCities) {
+        totalTroops += this.getTotalUnits(c.units);
+        totalPop += c.population || 0;
+      }
+
+      const generalsCount = Object.values(this.state.characters).filter(
+        (ch) => ch.alive && ch.appeared && ch.faction === f.id && this.getAge(ch) >= 16
+      ).length;
+      const provsCount = f.id === "han_trieu" ? 0 : this.getControlledProvinces(f.id).length;
+      const ruler = f.rulerId ? this.getChar(f.rulerId) : null;
+      const hasSeal =
+        f.id === "player_faction"
+          ? this.playerHasImperialSeal()
+          : this.state.imperialSealOwnerFaction === f.id || ruler?.equipped?.book === "ngoc_ty";
+
+      const powerScore = Math.round(
+        fCities.length * 1400 +
+          provsCount * 3500 +
+          totalTroops * 0.42 +
+          generalsCount * 650 +
+          (f.gold || 0) * 0.06 +
+          (f.food || 0) * 0.02 +
+          (hasSeal ? 5000 : 0)
+      );
+
+      list.push({
+        id: f.id,
+        name: f.name,
+        banner: f.banner,
+        color: f.color,
+        textColor: f.textColor,
+        isPlayer: f.id === "player_faction",
+        isHanRemnant: f.id === "han_trieu",
+        rulerId: ruler?.id || null,
+        rulerName: ruler ? ruler.name : "Thái thú địa phương",
+        imperialTitle: f.imperialTitle || "Chư Hầu",
+        capitalId: (this.state.cities[f.capital] ? f.capital : fCities[0]?.id) || null,
+        capitalName: this.state.cities[f.capital]?.name || fCities[0]?.name || "-",
+        citiesCount: fCities.length,
+        mapSharePct: Number(((fCities.length / totalMapCities) * 100).toFixed(1)),
+        provsCount,
+        totalTroops,
+        totalPop,
+        generalsCount,
+        gold: Math.round(f.gold || 0),
+        food: Math.round(f.food || 0),
+        hasSeal,
+        powerScore
+      });
+    }
+
+    list.sort((a, b) => (a.isHanRemnant !== b.isHanRemnant ? (a.isHanRemnant ? 1 : -1) : b.powerScore - a.powerScore));
+    list.forEach((item, idx) => {
+      item.rank = idx + 1;
+    });
+    return list;
+  },
+
+  getStrategicAlerts() {
+    const st = this.state;
+    if (!st || st.playerFactionId !== "player_faction") return [];
+    const alerts = [];
+    const myCities = this.getPlayerCities();
+    if (myCities.length === 0) return alerts;
+
+    if (this.canProclaimEmperor()) {
+      alerts.push({ id: "emperor", tone: "imperial", tab: "court", label: "🐉 Đủ điều kiện Đăng Cơ Hoàng Đế!" });
+    } else if (this.canProclaimKing()) {
+      alerts.push({ id: "king", tone: "gold", tab: "court", label: "👑 Đủ điều kiện Xưng Vương!" });
+    }
+
+    const eco = this.getEconomySummary();
+    const curFood = this.getActiveFood();
+    if (eco.netFood < 0 && curFood < Math.abs(eco.netFood) * 3) {
+      alerts.push({
+        id: "food_low",
+        tone: "crimson",
+        tab: "governance",
+        label: `🚨 Lương thảo chỉ đủ <3 tháng (${this.fmtFood(curFood)}) — vào Thường Bình Thương!`
+      });
+    }
+
+    const unrest = myCities.filter((c) => (c.publicOrder || 0) < 38);
+    if (unrest.length > 0) {
+      alerts.push({
+        id: "unrest",
+        tone: "crimson",
+        tab: "governance",
+        cityId: unrest[0].id,
+        label: `⚠️ ${unrest.length} thành Dân tâm thấp (${unrest[0].name} ${unrest[0].publicOrder}%)`
+      });
+    }
+
+    const frontlineNoGov = myCities.filter(
+      (c) => !c.governorId && c.links.some((nid) => st.cities[nid] && st.cities[nid].owner !== "player_faction")
+    );
+    const freeGens = this.getPlayerGenerals().filter(
+      (g) => !myCities.some((mc) => mc.governorId === g.id || mc.viceGovernorId === g.id)
+    );
+    if (frontlineNoGov.length > 0 && freeGens.length > 0) {
+      alerts.push({
+        id: "no_gov",
+        tone: "gold",
+        tab: "governance",
+        cityId: frontlineNoGov[0].id,
+        label: `🏛️ ${frontlineNoGov.length} thành tiền tuyến khuyết Thái thú`
+      });
+    }
+
+    const canResearch = TECH_TREE_DATA.some(
+      (t) => !st.unlockedTechs.includes(t.id) && (!t.req || st.unlockedTechs.includes(t.req)) && st.resources.techPoints >= t.cost
+    );
+    if (canResearch) {
+      alerts.push({
+        id: "tech_ready",
+        tone: "jade",
+        tab: "tech",
+        label: `🔬 Đủ điểm ban hành Quốc sách Khoa kỹ (${st.resources.techPoints} điểm)`
+      });
+    }
+
+    return alerts;
   },
 
   /* ---------------- QUY ĐỔI ĐƠN VỊ CỔ PHONG (10.000 = 1 VẠN) ---------------- */

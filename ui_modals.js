@@ -75,6 +75,27 @@ Object.assign(GameUI, {
             ${barRow("Thống Soái", eff.lead, eff.bonuses.lead, "lead")}
             ${barRow("Mị Lực", eff.cha, eff.bonuses.cha, "cha")}
             ${barRow("Trung Thành", eff.loyalty, 0, "loy")}
+            ${
+              isOurs && c.alive && GameEngine.getAge(c) >= 16
+                ? (() => {
+                    const trainedThisYear = c.lastTrainedYear === GameEngine.state.year;
+                    return `
+                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(200,164,93,0.2);display:flex;flex-direction:column;gap:5px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-muted)">
+                      <span>🎯 Diễn Võ & Giảng Kinh Đường (1 lần/năm • 160 Vàng)</span>
+                      <strong style="color:${trainedThisYear ? "#9e907d" : "#fde047"}">${trainedThisYear ? `Đã rèn luyện năm ${GameEngine.state.year}` : "Sẵn sàng bồi dưỡng"}</strong>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap">
+                      <button type="button" class="btn-imperial btn-xs" data-train-stat="war" ${trainedThisYear || c.war >= 99 ? "disabled" : ""}>⚔️ Rèn Võ Lực</button>
+                      <button type="button" class="btn-jade btn-xs" data-train-stat="int" ${trainedThisYear || c.int >= 99 ? "disabled" : ""}>📜 Nghiên Binh Thư (Trí)</button>
+                      <button type="button" class="btn-gold btn-xs" data-train-stat="pol" ${trainedThisYear || c.pol >= 99 ? "disabled" : ""}>🏛️ Tu Chính Trị</button>
+                      <button type="button" class="btn-wood-plaque btn-xs" data-train-stat="lead" ${trainedThisYear || c.lead >= 99 ? "disabled" : ""}>🚩 Luyện Thống Soái</button>
+                    </div>
+                  </div>
+                `;
+                  })()
+                : ""
+            }
           </div>
 
           <div class="dossier-section">
@@ -142,6 +163,16 @@ Object.assign(GameUI, {
       btn.addEventListener("click", () => {
         const r = GameEngine.interactWithChar(c.id, btn.dataset.dosAct);
         SoundEngine.playCourtBell();
+        this.toast(r.msg, r.ok ? "jade" : "crimson");
+        this.openCharacterModal(c.id);
+        this.refreshAll();
+      });
+    });
+
+    body.querySelectorAll("[data-train-stat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = GameEngine.trainGeneralStat(c.id, btn.dataset.trainStat);
+        if (r.ok) SoundEngine.playSwordClash();
         this.toast(r.msg, r.ok ? "jade" : "crimson");
         this.openCharacterModal(c.id);
         this.refreshAll();
@@ -639,16 +670,117 @@ Object.assign(GameUI, {
     });
   },
 
+  openRankingModal() {
+    if (!GameEngine.state) return;
+    const modal = document.getElementById("ranking-modal");
+    const body = document.getElementById("ranking-modal-body");
+    if (!modal || !body) return;
+
+    const rankings = GameEngine.getRealmPowerRankings();
+    const warlordRankings = rankings.filter((r) => !r.isHanRemnant);
+    const topLord = warlordRankings[0] || rankings[0];
+    const myEntry = rankings.find((r) => r.isPlayer);
+    const sealHolder = rankings.find((r) => r.hasSeal);
+
+    body.innerHTML = `
+      <div class="section-kpi-strip" style="margin-bottom:14px">
+        <div class="kpi-item">
+          <span>Quần Hùng Tranh Bá</span>
+          <strong>${warlordRankings.length} Chư Hầu</strong>
+        </div>
+        <div class="kpi-item">
+          <span>Bá Chủ Đứng Đầu</span>
+          <strong style="color:#fef08a">${topLord ? `${this.esc(topLord.name)} (${topLord.citiesCount} thành)` : "-"}</strong>
+        </div>
+        <div class="kpi-item">
+          <span>Ngọc Tỷ Truyền Quốc</span>
+          <strong style="color:${sealHolder ? "#5eead4" : "var(--text-muted)"}">${sealHolder ? `✨ ${this.esc(sealHolder.name)}` : "Xuất thế năm 191"}</strong>
+        </div>
+        <div class="kpi-item">
+          <span>Vị Thứ Của Chúa Công</span>
+          <strong style="color:#4ade80">${myEntry ? `Hạng #${myEntry.rank} (${myEntry.mapSharePct}% bản đồ)` : "Chưa dựng cờ độc lập"}</strong>
+        </div>
+      </div>
+
+      <div style="max-height:470px;overflow-y:auto">
+        <table class="ink-table">
+          <thead>
+            <tr>
+              <th>Hạng</th>
+              <th>Thế Lực & Quân Chủ</th>
+              <th>Tước Vị & Đô Thành</th>
+              <th>Lãnh Thổ (% Thiên Hạ)</th>
+              <th>Tổng Binh Lực</th>
+              <th>Danh Tướng</th>
+              <th>Quốc Khố / Lương</th>
+              <th>Quốc Lực</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rankings
+              .map((r) => {
+                const rankBadge = r.rank === 1 ? "🥇 #1" : r.rank === 2 ? "🥈 #2" : r.rank === 3 ? "🥉 #3" : `#${r.rank}`;
+                return `
+                  <tr class="${r.isPlayer ? "ranking-player-row" : ""}">
+                    <td><strong style="color:${r.rank <= 3 ? "#fef08a" : "var(--text-warm)"}">${rankBadge}</strong></td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <span class="faction-pill" style="background:${r.color};color:${r.textColor}">${this.esc(r.name)}</span>
+                        ${r.hasSeal ? `<span class="origin-badge jade" title="Đang giữ Ngọc Tỷ Truyền Quốc">✨ Ngọc Tỷ</span>` : ""}
+                      </div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
+                        Quân chủ: ${r.rulerId ? `<span class="kin-link" data-char-id="${r.rulerId}">${this.esc(r.rulerName)}</span>` : this.esc(r.rulerName)}
+                      </div>
+                    </td>
+                    <td style="font-size:12px">
+                      <strong style="color:var(--border-gold)">${this.esc(r.imperialTitle)}</strong><br/>
+                      ${
+                        r.capitalId
+                          ? `<button type="button" class="btn-ink btn-xs" style="margin-top:2px;padding:1px 6px" data-rank-cap="${r.capitalId}">📍 ${this.esc(r.capitalName)}</button>`
+                          : `<span style="color:var(--text-muted)">${this.esc(r.capitalName)}</span>`
+                      }
+                    </td>
+                    <td>
+                      <strong>${r.citiesCount}</strong> thành${r.provsCount > 0 ? ` • <span style="color:#5eead4">${r.provsCount} Châu</span>` : ""}
+                      <small style="color:var(--text-muted)">(${r.mapSharePct}%)</small>
+                      <div class="rank-share-track"><div class="rank-share-fill" style="width:${Math.min(100, Math.max(2, r.mapSharePct))}%;background:${r.color}"></div></div>
+                    </td>
+                    <td><strong style="color:#fca5a5">${GameEngine.fmtTroops(r.totalTroops)}</strong></td>
+                    <td><strong>${r.generalsCount}</strong> vị</td>
+                    <td style="font-size:11.5px">${GameEngine.fmtGold(r.gold)}<br/><span style="color:var(--text-muted)">${GameEngine.fmtFood(r.food)}</span></td>
+                    <td><strong style="color:#fde047">${r.powerScore.toLocaleString("vi-VN")}</strong></td>
+                  </tr>
+                `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    modal.classList.remove("hidden");
+
+    body.querySelectorAll("[data-rank-cap]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cid = btn.dataset.rankCap;
+        SoundEngine.playClick();
+        modal.classList.add("hidden");
+        if (this.currentTab !== "map") this.switchTab("map");
+        MapRenderer.selectCity(cid, true);
+      });
+    });
+  },
+
   openHelpGuide() {
     const modal = document.getElementById("event-modal");
     document.getElementById("event-modal-close").classList.remove("hidden");
     document.getElementById("event-modal-title").textContent = "📖 Cẩm Nang Đế Vương — Lộ Trình Thống Nhất 13 Châu";
     document.getElementById("event-modal-body").innerHTML = `
       <div style="font-size:12.5px;line-height:1.6;color:var(--text-warm)">
-        <p><strong>1. Giai đoạn Bạch Y (Năm 189):</strong> Nhận nhiệm vụ tại Quan phủ, mua hàng giá rẻ ở châu này bán sang châu khác kiếm Vàng, vào Tửu quán mời rượu kết nghĩa danh tướng. Khi có &ge; 80 nghĩa quân, hãy chọn một Huyện thành nhỏ (Cấp 4) bấm <em>Dựng Cờ Khởi Nghĩa</em> (hoặc Đầu quân cho chư hầu lên chức Thái thú rồi tạo phản).</p>
-        <p><strong>2. Giai đoạn Chư Hầu:</strong> Xây 6 công trình, bật <em>Ủy nhiệm Thái thú</em> khi nhiều thành, chiêu mộ tướng theo mốc thời gian lịch sử (189–245+), phối hợp 5 binh chủng và chú ý 4 Mùa (Mùa Đông hành quân tốn gấp đôi lương!).</p>
-        <p><strong>3. Gia tộc & Kế thừa:</strong> Cưới danh nữ hoặc thông gia để sinh con, chọn <em>Thầy dạy</em> bồi dưỡng con cái trước 16 tuổi. Khi nhân vật chính qua đời, chọn con kế vị tiếp tục chơi Đời thứ 2, thứ 3...</p>
-        <p><strong>4. Xưng Vương & Hoàng Đế:</strong> Kiểm soát &ge; 3 Châu để Xưng Vương; chiếm Lạc Dương/Trường An + Ngọc Tỷ Truyền Quốc (hoặc &ge; 60% bản đồ) để Lập Quốc Hiệu, Xưng Hoàng Đế!</p>
+        <p><strong>1. Hai Chế Độ Khởi Đầu (Năm 189):</strong> Chọn <em>Khởi Nghiệp Tay Trắng</em> (tạo nhân vật Bạch Y đi làm nhiệm vụ, buôn bán, kết giao tửu quán rồi Dựng Cờ Khởi Nghĩa) hoặc <em>Chư Hầu Lịch Sử</em> (nhập vai Tào Tháo, Lưu Bị, Tôn Kiên, Viên Thiệu... nắm giữ lãnh thổ và danh tướng ngay từ đầu).</p>
+        <p><strong>2. Nội Chính & Triều Chính:</strong> Xây 6 công trình, điều hành <em>Thường Bình Thương</em> mua bán lương thảo theo mùa, ban bố <em>Tứ Đại Chiếu Lệnh Thiên Hạ</em>, sắc phong <em>Quan Chế Nội Các</em> và rèn luyện chỉ số tướng mỗi năm trong Hồ sơ nhân vật.</p>
+        <p><strong>3. Quân Sự & Ngoại Giao:</strong> Phối hợp 5 binh chủng, <em>Hành Quân Nhanh</em> nhiều chặng, kích hoạt <em>Hào Quang Huynh Đệ / Phu Thê</em> trên chiến trường, ký <em>Thông Thương Hỗ Thị</em> và phát hịch <em>Mời Đồng Minh Hợp Kích</em>.</p>
+        <p><strong>4. Gia Tộc, Xưng Vương & Hoàng Đế:</strong> Kết hôn sinh con kế vị qua nhiều thế hệ; kiểm soát &ge; 3 Châu để Xưng Vương; chiếm Lạc Dương/Trường An + Ngọc Tỷ Truyền Quốc (hoặc &ge; 60% bản đồ) để Xưng Hoàng Đế!</p>
       </div>
     `;
     modal.classList.remove("hidden");
@@ -675,6 +807,9 @@ Object.assign(GameUI, {
       const navBtn = e.target.closest("[data-nav]");
       if (navBtn) {
         SoundEngine.playClick();
+        if (navBtn.dataset.alertCity) {
+          this.govSelectedCityId = navBtn.dataset.alertCity;
+        }
         this.switchTab(navBtn.dataset.nav);
         return;
       }
@@ -692,6 +827,9 @@ Object.assign(GameUI, {
         this.openQuestsModal();
       } else if (act === "open-market") {
         this.openMarketModal();
+      } else if (act === "open-rankings") {
+        SoundEngine.playClick();
+        this.openRankingModal();
       } else if (act === "tavern-visit") {
         this.recruitSubTab = "tavern";
         this.switchTab("recruit");
@@ -852,7 +990,7 @@ Object.assign(GameUI, {
     // Phím tắt toàn cục: Escape đóng modal không bắt buộc, '/' mở tìm thành trì trên bản đồ
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        const closable = ["character-modal", "save-modal", "sandbox-modal"];
+        const closable = ["character-modal", "save-modal", "sandbox-modal", "ranking-modal"];
         for (const id of closable) {
           const m = document.getElementById(id);
           if (m && !m.classList.contains("hidden")) {
@@ -897,6 +1035,12 @@ Object.assign(GameUI, {
         btn.classList.add("active");
         MapRenderer.viewMode = btn.dataset.mode;
       });
+    });
+
+    document.getElementById("btn-open-rankings")?.addEventListener("click", () => {
+      if (!GameEngine.state) return;
+      SoundEngine.playClick();
+      this.openRankingModal();
     });
 
     document.getElementById("btn-locate-player").addEventListener("click", () => {

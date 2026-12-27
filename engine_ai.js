@@ -359,6 +359,9 @@ Object.assign(GameEngine, {
   /* ---------------- RÀ SOÁT TÍNH TOÀN VẸN THẾ LỰC & THÁI THÚ (CHỐNG NGƯỜI CHẾT / SAI PHE) ---------------- */
   sanitizeWorldIntegrity() {
     if (!this.state) return;
+    if (!this.state.tradePacts) this.state.tradePacts = {};
+    if (!this.state.decreeCooldowns) this.state.decreeCooldowns = {};
+    if (!this.state.lastBanquetTurn) this.state.lastBanquetTurn = 0;
     // 0. Đồng bộ tọa độ địa lý thật & mạng lưới cầu nối chuẩn hóa (từ d3-geo projection) cho cả file save cũ
     if (typeof CITIES_DATA !== "undefined") {
       for (const def of CITIES_DATA) {
@@ -378,6 +381,7 @@ Object.assign(GameEngine, {
     }
     // 1. Làm sạch governorId / viceGovernorId & chuẩn hóa Thủy quân thành nội địa
     for (const c of Object.values(this.state.cities)) {
+      if (c.security === undefined || c.security === null) c.security = 75;
       this.normalizeCityNavalUnits(c);
       if (c.governorId) {
         const g = this.getChar(c.governorId);
@@ -465,6 +469,7 @@ Object.assign(GameEngine, {
 
     const cavFactions = new Set(["ma_dang", "dong_trac", "cong_ton_toan"]);
     const navFactions = new Set(["ton_kien", "luu_bieu", "si_nhiep"]);
+    const playerCityCount = this.getPlayerCities().length;
 
     for (const f of aiFactions) {
       const myCities = Object.values(this.state.cities).filter((c) => c.owner === f.id);
@@ -479,6 +484,27 @@ Object.assign(GameEngine, {
       const curRuler = this.getChar(f.rulerId);
       if (!curRuler || !curRuler.alive) {
         this.handleFactionSuccession(f, f.rulerId);
+      }
+
+      // AI Thường Bình Thương: tự động cân đối mua lương khẩn cấp khi thiếu lương hoặc bán lương dư đổi vàng
+      if (f.food < 1800 && f.gold > 900) {
+        f.gold -= 380;
+        f.food += 1350;
+      } else if (f.gold < 320 && f.food > 6500) {
+        f.food -= 1600;
+        f.gold += 380;
+      }
+
+      // Cảnh giác bá quyền: khi thế lực người chơi bành trướng lớn (>= 35 thành) và giáp biên mà chưa kết minh, quan hệ giảm nhẹ
+      if (
+        playerCityCount >= 35 &&
+        this.state.factions.player_faction?.alive &&
+        (f.allies?.player_faction || 0) <= turnNow &&
+        myCities.some((c) => c.links.some((nid) => this.state.cities[nid]?.owner === "player_faction"))
+      ) {
+        const nextRel = this.clamp((f.relations.player_faction ?? 0) - 2, -100, 100);
+        f.relations.player_faction = nextRel;
+        this.state.factions.player_faction.relations[f.id] = nextRel;
       }
 
       const frontline = myCities.filter((c) => c.links.some((nid) => this.state.cities[nid] && this.state.cities[nid].owner !== f.id));
